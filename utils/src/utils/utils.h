@@ -4,6 +4,8 @@
 #include <commons/log.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
+
 
 t_log* crearLog(char * 	file, char * process_name, t_log_level level);
 void validarArgumentos(char* argv[]);
