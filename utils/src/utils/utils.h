@@ -7,6 +7,7 @@
 
 t_log* crearLog(char * 	file, char * process_name, t_log_level level);
 void validarArgumentos(char* argv[]);
+t_log_level logLevelFromString(char* str);
 
 
 #endif
