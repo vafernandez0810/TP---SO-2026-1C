@@ -9,7 +9,7 @@ int iniciar_servidor(void)
 
 	int err;
 
-	struct addrinfo hints, *servinfo, *p;
+	struct addrinfo hints, *servinfo;
 
 	memset(&hints, 0, sizeof(hints));
 	hints.ai_family = AF_INET;
@@ -19,10 +19,10 @@ int iniciar_servidor(void)
 	err = getaddrinfo(NULL, PUERTO, &hints, &servinfo);
 
 	// Creamos el socket de escucha del servidor
-	socket_servidor = socket(server_info->ai_family, server_info->ai_socktype, server_info->ai_protocol);
+	socket_servidor = socket(servinfo->ai_family, servinfo->ai_socktype, servinfo->ai_protocol);
 	// Asociamos el socket a un puerto
-	setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEPORT, &(int){1}, sizeof(int));
-	bind(socket_servidor, server_info->ai_addr, server_info->ai_addrlen);
+	err = setsockopt(socket_servidor, SOL_SOCKET, SO_REUSEPORT, &(int){1}, sizeof(int));
+	err = bind(socket_servidor, servinfo->ai_addr, servinfo->ai_addrlen);
 	
 	// Escuchamos las conexiones entrantes
  	listen(socket_servidor, SOMAXCONN);
@@ -36,7 +36,7 @@ int esperar_cliente(int socket_servidor)
 {
 
 	// Aceptamos un nuevo cliente
-	int socket_cliente = accept(fd_escucha, NULL, NULL);
+	int socket_cliente = accept(socket_servidor, NULL, NULL);
 	log_info(logger, "Se conecto un cliente!");
 
 	return socket_cliente;
