@@ -3,7 +3,7 @@
 #include "conexion.h"
 int main(int argc, char* argv[]) {
 
-    validarArgumentos(argv);
+    validarArgumentos(argc);
 
     t_config* config =  config_create(argv[1]);
     char *logLevel = config_get_string_value(config, "LOG_LEVEL");
