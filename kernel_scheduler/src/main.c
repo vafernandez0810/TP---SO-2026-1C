@@ -14,26 +14,40 @@ int main(int argc, char* argv[]) {
 
     int socket_servidor = iniciar_servidor(puertoEscucha);
     int socket_cliente = esperar_cliente(socket_servidor);
-    log_info(logger,"Recontra logeado eso padre");
 
     while(1){
 
         t_list* paquete = recibir_paquete(socket_cliente);
-        char* codOp = list_get(paquete, 0);
 
-        switch(*codOp){
+        if (paquete == NULL) {
+            log_error(logger, "El cliente se desconectó feo. Saliendo...");
+            break; 
+        }
 
-            case 2:
-                    log_info(logger,"Recontra logeado eso padre");
-                    list_destroy_and_destroy_elements(paquete, free);
-                    break;
+        int codOp = *(int*)list_get(paquete, 0);
+
+        switch(codOp){
+
+            case IO_HANDSHAKE:
+
+                log_info(logger, "IO Conectado");
+
+                t_paquete* respuestaIO = crear_paquete(IO_RESPUESTA);
+                char* msj_respuesta = "Todo listo desconectate king";
+                agregar_a_paquete(respuestaIO, msj_respuesta,strlen(msj_respuesta) + 1);
+                enviar_paquete(respuestaIO, socket_cliente);
+
+                log_info(logger, "Le digo al IO que se las tome ");
+                
+                eliminar_paquete(respuestaIO);
+                break;
 
             default:
-                log_info(logger, "Ese quien es ? No lo conozco, alto raro");
+                log_warning(logger, "Ese quien es? Recibí el código: %d, nadie lo conoce a ese", codOp);
         }
+
+        list_destroy_and_destroy_elements(paquete, free);
     }
 
-
-    log_info(logger, "Todo ok, por ahora...");
     return 0;
 }

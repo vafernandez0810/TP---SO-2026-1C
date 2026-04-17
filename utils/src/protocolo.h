@@ -6,10 +6,8 @@
 
 typedef enum
 {
-    MENSAJE,
-    PAQUETE,
-    ALGO,
-    OTRACOSA
+    IO_HANDSHAKE, // IO conectado a Planificador
+    IO_RESPUESTA
 } op_code;
 
 #endif 

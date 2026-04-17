@@ -6,31 +6,37 @@
 
 // Todo lo relacionado al envío y llegada de paquetes
 
-//Modificar para usar t_buffer*
-void crear_buffer(t_paquete* paquete)
+t_buffer* crear_buffer(void)
 {
-	paquete->buffer = malloc(sizeof(t_buffer));
-	paquete->buffer->size = 0;
-	paquete->buffer->stream = NULL;
+    t_buffer* buffer = malloc(sizeof(t_buffer));
+    
+    if (buffer == NULL) {
+        return NULL; 
+    }
+
+    buffer->size = 0;
+    buffer->stream = NULL;
+
+    return buffer;
 }
 
-//Modificar para usar Cod_op
-t_paquete* crear_paquete(int code)
+t_paquete* crear_paquete(op_code code)
 {
-	t_paquete* paquete = malloc(sizeof(t_paquete));
-	paquete->codigo_operacion = code;
-	crear_buffer(paquete);
-	return paquete;
+    t_paquete* paquete = malloc(sizeof(t_paquete));
+    if (paquete == NULL) return NULL;
+
+    paquete->codigo_operacion = code;
+    paquete->buffer = crear_buffer();
+
+    return paquete;
 }
 
 void agregar_a_paquete(t_paquete* paquete, void* valor, int tamanio)
 {
-	paquete->buffer->stream = realloc(paquete->buffer->stream, paquete->buffer->size + tamanio + sizeof(int));
-
-	memcpy(paquete->buffer->stream + paquete->buffer->size, &tamanio, sizeof(int));
-	memcpy(paquete->buffer->stream + paquete->buffer->size + sizeof(int), valor, tamanio);
-
-	paquete->buffer->size += tamanio + sizeof(int);
+    paquete->buffer->stream = realloc(paquete->buffer->stream, paquete->buffer->size + tamanio + sizeof(int));
+    memcpy(paquete->buffer->stream + paquete->buffer->size, &tamanio, sizeof(int));
+    memcpy(paquete->buffer->stream + paquete->buffer->size + sizeof(int), valor, tamanio);
+    paquete->buffer->size += tamanio + sizeof(int);
 }
 
 void* serializar_paquete(t_paquete* paquete, int bytes)
@@ -48,7 +54,6 @@ void* serializar_paquete(t_paquete* paquete, int bytes)
 	return magic;
 }
 
-
 void enviar_paquete(t_paquete* paquete, int socket_cliente)
 {
 	int bytes = paquete->buffer->size + 2*sizeof(int);
@@ -61,9 +66,11 @@ void enviar_paquete(t_paquete* paquete, int socket_cliente)
 
 void eliminar_paquete(t_paquete* paquete)
 {
-	free(paquete->buffer->stream);
-	free(paquete->buffer);
-	free(paquete);
+    if (paquete->buffer != NULL) {
+        free(paquete->buffer->stream); 
+        free(paquete->buffer);         
+    }
+    free(paquete);                     
 }
 
 void* recibir_buffer(int* size, int socket_cliente)
@@ -79,22 +86,56 @@ void* recibir_buffer(int* size, int socket_cliente)
 
 t_list* recibir_paquete(int socket_cliente)
 {
-	int size;
-	int desplazamiento = 0;
-	void * buffer;
-	t_list* valores = list_create();
-	int tamanio;
+    int size;
+    int desplazamiento = 0;
+    int cod_op;
+    t_list* valores = list_create();
 
-	buffer = recibir_buffer(&size, socket_cliente);
-	while(desplazamiento < size)
-	{
-		memcpy(&tamanio, buffer + desplazamiento, sizeof(int));
-		desplazamiento+=sizeof(int);
-		char* valor = malloc(tamanio);
-		memcpy(valor, buffer+desplazamiento, tamanio);
-		desplazamiento+=tamanio;
-		list_add(valores, valor);
-	}
-	free(buffer);
-	return valores;
+    // 1. Recibimos el Código de Operación (los primeros 4 bytes)
+    // Usamos MSG_WAITALL para asegurar que leemos el entero completo
+    if (recv(socket_cliente, &cod_op, sizeof(int), MSG_WAITALL) <= 0) {
+        list_destroy(valores);
+        return NULL; // El cliente se desconectó
+    }
+
+    // Guardamos el cod_op en la lista como primer elemento (índice 0)
+    // IMPORTANTE: Malloc porque después liberaremos la lista con free()
+    int* cod_op_ptr = malloc(sizeof(int));
+    *cod_op_ptr = cod_op;
+    list_add(valores, cod_op_ptr);
+
+    // 2. Recibimos el tamaño total del buffer (los siguientes 4 bytes)
+    if (recv(socket_cliente, &size, sizeof(int), MSG_WAITALL) <= 0) {
+        list_destroy_and_destroy_elements(valores, free);
+        return NULL;
+    }
+
+    // 3. Si hay contenido, lo recibimos y procesamos
+    if (size > 0) {
+        void* buffer = malloc(size);
+        if (recv(socket_cliente, buffer, size, MSG_WAITALL) <= 0) {
+            free(buffer);
+            list_destroy_and_destroy_elements(valores, free);
+            return NULL;
+        }
+
+        // Desarmamos el buffer en elementos individuales
+        while (desplazamiento < size) {
+            int tamanio_elemento;
+            // Leemos el tamaño del próximo dato
+            memcpy(&tamanio_elemento, buffer + desplazamiento, sizeof(int));
+            desplazamiento += sizeof(int);
+
+            // Leemos el dato real
+            char* valor = malloc(tamanio_elemento);
+            memcpy(valor, buffer + desplazamiento, tamanio_elemento);
+            desplazamiento += tamanio_elemento;
+
+            // Agregamos a la lista (índices 1 en adelante)
+            list_add(valores, valor);
+        }
+        free(buffer);
+    }
+
+    return valores;
 }
