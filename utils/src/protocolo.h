@@ -12,7 +12,9 @@ typedef enum
     KS_HANDSHAKE,
     SWAP_HANDSHAKE,
     MS_HANDSHAKE,
-    CPU_KM_HANDSHAKE
+    CPU_KM_HANDSHAKE,
+    CPU_KS_HANDSHAKE,
+    CPU_MS_HANDSHAKE
 } op_code;
 
 #endif 

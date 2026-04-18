@@ -50,13 +50,26 @@ void atender_conexiones(t_kernel_scheduler* ks)
 
             switch(codOp)
             {
-                case IO_HANDSHAKE: 
+                case IO_HANDSHAKE:
+                {
                     log_info(ks->logger, "El cliente se identifico como I/O");
                     t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
                     enviar_paquete(respuesta, socket_cliente);
                     log_info(ks->logger, "Solicito que I/O se Desconecte");
                     eliminar_paquete(respuesta);
                     break;
+                }
+
+                case CPU_KS_HANDSHAKE:
+                {
+                    log_info(ks->logger, "El cliente se identifico como CPU");
+                    t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
+                    enviar_paquete(respuesta, socket_cliente);
+                    log_info(ks->logger, "Solicito que CPU se Desconecte");
+                    eliminar_paquete(respuesta);
+                    break;
+                }
+
 
                 default:
                     log_info(ks->logger, "Código de Op: %d, no encontrado", codOp);

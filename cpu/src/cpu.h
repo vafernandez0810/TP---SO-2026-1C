@@ -1,6 +1,9 @@
-#include <commons/config.h>
-#include "conexion.h"
-#include "utils.h"
+#ifndef CPU_H_
+#define CPU_H_
+
+#include <unistd.h> 
+#include "utils.h"  
+
 typedef struct{
     t_log * logger; 
     char *ipScheduler;
@@ -14,3 +17,6 @@ typedef struct{
 }t_cpu;
 
 t_cpu *  inicializarCpu(int argc, char* argv[]);
+void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp);
+
+#endif

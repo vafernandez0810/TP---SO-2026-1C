@@ -1,7 +1,5 @@
 #include "cpu.h"
 
-
-
 t_cpu *  inicializarCpu(int argc, char* argv[]){
     t_cpu * cpuInit = malloc(sizeof(t_cpu));
 
@@ -33,6 +31,7 @@ t_cpu *  inicializarCpu(int argc, char* argv[]){
 
 int crearConexion(char *ip, char* puerto,t_log* logger){
     int socket = crear_conexion(ip, puerto);
+    /*
     if(socket ==-1){
         log_debug(logger, "Error al conectar");
         int count= 0;
@@ -44,7 +43,47 @@ int crearConexion(char *ip, char* puerto,t_log* logger){
            sleep(2);
            count++;
         }
-        
     }
+    */
     return socket;
 }
+
+void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp)
+{
+
+    t_paquete* paquete = crear_paquete(codOp);
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
+    log_info(cpu->logger, "HNDSHAKE enviado");
+
+    while(1)
+    {
+        log_info(cpu->logger, "Esperando Respuesta...");
+
+        t_list* respuesta = recibir_paquete(socket);
+
+        if (respuesta == NULL) {
+            log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
+            break;
+        }
+
+        int codOp = *(int*)list_get(respuesta,0);
+
+        switch(codOp)
+        {
+            case PEDIDO_DESCONEXION:
+
+                log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
+                return;
+
+            default:
+                log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp); 
+                return;   
+        }
+
+        list_destroy_and_destroy_elements(respuesta, free);
+
+    }
+
+    liberar_conexion(socket);
+};
