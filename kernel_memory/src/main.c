@@ -4,7 +4,7 @@
 #include <commons/log.h>
 #include <commons/config.h>
 #include <commons/string.h>
-#include <utils/socketServer/utils.h>
+#include "utils.h"
 
 #define CFG_IP_KERNEL_SCHEDULER     "IP_KERNEL_SCHEDULER"
 #define CFG_PUERTO_KERNEL_SCHEDULER "PUERTO_KERNEL_SCHEDULER"
@@ -45,34 +45,46 @@ int main(int argc, char* argv[])
         nivel = LOG_LEVEL_INFO;
     }
 
-    logger = log_create("kernel_memory.log", "KERNEL_MEMORY", 1, nivel);
+    t_log * logger = log_create("kernel_memory.log", "KERNEL_MEMORY", 1, nivel);
 
     char* ip_ks   = config_get_string_value(cfg, CFG_IP_KERNEL_SCHEDULER);
-    int   puerto_ks = config_get_int_value(cfg, CFG_PUERTO_KERNEL_SCHEDULER);
+    char*   puerto_ks = config_get_string_value(cfg, CFG_PUERTO_KERNEL_SCHEDULER);
 
     char* ip_ms   = config_get_string_value(cfg, CFG_IP_MEMORY_STICK);
-    int   puerto_ms = config_get_int_value(cfg, CFG_PUERTO_MEMORY_STICK);
+    char*   puerto_ms = config_get_string_value(cfg, CFG_PUERTO_MEMORY_STICK);
 
     char* ip_cpu  = config_get_string_value(cfg, CFG_IP_CPU);
-    int   puerto_cpu = config_get_int_value(cfg, CFG_PUERTO_CPU);
+    char*   puerto_cpu = config_get_string_value(cfg, CFG_PUERTO_CPU);
 
     char* ip_swap = config_get_string_value(cfg, CFG_IP_SWAP);
-    int   puerto_swap = config_get_int_value(cfg, CFG_PUERTO_SWAP);
+    char*   puerto_swap = config_get_string_value(cfg, CFG_PUERTO_SWAP);
 
     log_info(logger,
-        "Configuracion cargada: KS=%s:%d MS=%s:%d CPU=%s:%d SWAP=%s:%d",
+        "Configuracion cargada: KS=%s:%s MS=%s:%s CPU=%s:%s SWAP=%s:%s",
         ip_ks, puerto_ks, ip_ms, puerto_ms,
         ip_cpu, puerto_cpu, ip_swap, puerto_swap);
 
-    char* puerto_ms_str = string_itoa(puerto_ms);
-    log_info(logger, "Iniciando servidor para Memory Stick en puerto %d", puerto_ms);
-    int socket_server_ms = iniciar_servidor(puerto_ms_str);
+    log_info(logger, "Iniciando servidor para Memory Stick en puerto %s", puerto_ms);
+    int socket_server_ms = iniciar_servidor(puerto_ms);
 
     int socket_cliente_ms = esperar_cliente(socket_server_ms);
     log_info(logger, "Memory Stick conectado (fd=%d)", socket_cliente_ms);
+    
+    // conexion con la cpu
+    
+    log_info(logger, "Iniciando servidor para CPU en puerto %s", puerto_cpu);
+    int socket_server_CPU = iniciar_servidor(puerto_cpu);
+
+    int socket_cliente_CPU = esperar_cliente(socket_server_CPU);
+    log_info(logger, "Memory CPU conectado (fd=%d)", socket_cliente_CPU);
+    
+
     int cod_op = recibir_operacion(socket_cliente_ms);
-    if (cod_op == MENSAJE)
-        recibir_mensaje(socket_cliente_ms);
+    
+    if (cod_op == PAQUETE)
+        recibir_paquete(socket_cliente_ms);
+
+
     config_destroy(cfg);
     log_destroy(logger);
 
