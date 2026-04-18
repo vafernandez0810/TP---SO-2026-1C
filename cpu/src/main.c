@@ -1,9 +1,8 @@
 #include <commons/config.h>
-#include "./utils/utils.h"
 #include "cpu.h"
 int main(int argc, char* argv[]) {
     
-    validarArgumentos(argv);
+    // validarArgumentos(argv);
     t_cpu* cpuInit = inicializarCpu( argc,argv);
 
 

@@ -1,7 +1,6 @@
 #include <commons/config.h>
-#include "./utils/utils.h"
 #include "conexion.h"
-
+#include "utils.h"
 typedef struct{
     t_log * logger; 
     char *ipScheduler;
