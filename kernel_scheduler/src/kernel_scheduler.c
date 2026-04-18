@@ -5,10 +5,12 @@ t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[])
     t_kernel_scheduler* ks = malloc(sizeof(t_kernel_scheduler));
 
 
-    ks->config         = config_create(argv[1]);
-    ks->log_level      = config_get_string_value(ks->config, "LOG_LEVEL");
-    ks->puerto_escucha = config_get_string_value(ks->config, "PUERTO_ESCUCHA");
-    ks->logger         = log_create("kernel_scheduler.log", "KERNEL_SCHEDULER", true, logLevelFromString(ks->log_level));
+    ks->config               = config_create(argv[1]);
+    ks->log_level            = config_get_string_value(ks->config, "LOG_LEVEL");
+    ks->puerto_escucha       = config_get_string_value(ks->config, "PUERTO_ESCUCHA");
+    ks->puerto_kernel_memory = config_get_string_value(ks->config, "PUERTO_KERNEL_MEMORY");
+    ks->ip_kernel_memory     = config_get_string_value(ks->config, "IP_KERNEL_MEMORY");
+    ks->logger               = log_create("kernel_scheduler.log", "KERNEL_SCHEDULER", true, logLevelFromString(ks->log_level));
 
 
     return ks;
@@ -19,6 +21,8 @@ void verificar_kernel_scheduler(t_kernel_scheduler* ks)
     log_info(ks->logger, "Kernel Scheduler Iniciado Correctamente");
     log_info(ks->logger, "Nivel de lof: %s", ks->log_level);
     log_info(ks->logger, "Puerto de Escucha: %s", ks->puerto_escucha);
+    log_info(ks->logger, "Puerto de Kernel Memory: %s", ks->puerto_kernel_memory);
+    log_info(ks->logger, "IP Kernel Memory: %s", ks->ip_kernel_memory);
 }
 
 void atender_conexiones(t_kernel_scheduler* ks)
@@ -62,6 +66,55 @@ void atender_conexiones(t_kernel_scheduler* ks)
             list_destroy_and_destroy_elements(paquete, free);
         }
     }
+}
+
+void enviar_conexion(t_kernel_scheduler* ks)
+{
+    int socket_kernel_memory = crear_conexion(ks->ip_kernel_memory, ks->puerto_kernel_memory);
+
+    if (socket_kernel_memory == -1) {
+        log_error(ks->logger, "No pude conectarme al Scheduler");
+        return;
+    }
+
+    log_info(ks->logger, "Conexion Establecida con Kernel Memory");
+
+    t_paquete* paquete = crear_paquete(KS_HANDSHAKE);
+    enviar_paquete(paquete, socket_kernel_memory);
+    eliminar_paquete(paquete);
+    log_info(ks->logger, "HNDSHAKE enviado");
+
+    while(1)
+    {
+        log_info(ks->logger, "Esperando Respuesta...");
+
+        t_list* respuesta = recibir_paquete(socket_kernel_memory);
+
+        if (respuesta == NULL) {
+            log_error(ks->logger, "Se perdió la conexión con Kernel Memory");
+            break;
+        }
+
+        int codOp = *(int*)list_get(respuesta,0);
+
+        switch(codOp)
+        {
+            case PEDIDO_DESCONEXION:
+
+                log_info(ks->logger, "Kernel Memory me pide desconectarme, un saludo");
+                return;
+
+            default:
+                log_info(ks->logger, "A %d no lo conozco, me las tomo", codOp); 
+                return;   
+        }
+
+        list_destroy_and_destroy_elements(respuesta, free);
+
+    }
+
+    liberar_conexion(socket_kernel_memory);
+
 }
 
 

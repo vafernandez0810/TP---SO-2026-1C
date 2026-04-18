@@ -8,7 +8,11 @@ typedef enum
 {
     IO_HANDSHAKE, // IO conectado a Planificador
     IO_RESPUESTA, 
-    PEDIDO_DESCONEXION
+    PEDIDO_DESCONEXION,
+    KS_HANDSHAKE,
+    SWAP_HANDSHAKE,
+    MS_HANDSHAKE,
+    CPU_KM_HANDSHAKE
 } op_code;
 
 #endif 

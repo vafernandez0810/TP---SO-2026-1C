@@ -18,6 +18,8 @@ int main(int argc, char* argv[]) {
     
     ks->socket = iniciar_servidor(ks->puerto_escucha);
 
+    enviar_conexion(ks);
+
     atender_conexiones(ks);
 
     
