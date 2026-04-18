@@ -15,6 +15,7 @@ typedef struct {
 
 
 t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[]);
+void verificar_kernel_scheduler (t_kernel_scheduler* ks);
 void atender_conexiones(t_kernel_scheduler* ks);
 
 #endif

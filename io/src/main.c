@@ -1,40 +1,13 @@
-#include "utils.h"
-#include <commons/string.h>
-#include <commons/config.h>
-
+#include "io.h"
 
 
 int main(int argc, char* argv[]) {
     
-    t_config* config =  config_create(argv[1]);
-    char *logLevel = config_get_string_value(config, "LOG_LEVEL");
- 
-    char *ipScheduler = config_get_string_value(config, "IP_KERNEL_SCHEDULER");
-    char *puertoScheduler = config_get_string_value(config, "PUERTO_KERNEL_SCHEDULER");
+    t_io* io = inicializar_io(argc, argv);
 
-    t_log* logger = log_create("io.log", "I/O", true, logLevelFromString(logLevel));
-    
-    log_info(logger, "IP: %s", ipScheduler);
-    log_info(logger, "Puerto: %s", puertoScheduler);
+    verificar_io(io);
 
-
-    int socket_scheduler = crear_conexion(ipScheduler, puertoScheduler);
-
-
-    t_paquete* paquete = crear_paquete(IO_HANDSHAKE);
-    enviar_paquete(paquete, socket_scheduler);
-
-    log_info(logger, "Paquete enviado");
-
-
-    t_list* respuesta = recibir_paquete(socket_scheduler);
-    int codOp = *(int*)list_get(respuesta,0);
-
-    if(codOp == PEDIDO_DESCONEXION) { 
-        log_info(logger, "Respuesta del Kernel recibida, Me desconecto");
-    }
-
-    liberar_conexion(socket_scheduler);
+    enviar_conexion(io);
 
     return 0;
 }

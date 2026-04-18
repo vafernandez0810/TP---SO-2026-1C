@@ -14,8 +14,8 @@ int main(int argc, char* argv[]) {
 
     t_kernel_scheduler* ks = inicializar_kernel_scheduler(argc, argv);
 
-    log_info(ks->logger, "Anda rey");
-
+    verificar_kernel_scheduler(ks);
+    
     ks->socket = iniciar_servidor(ks->puerto_escucha);
 
     atender_conexiones(ks);
