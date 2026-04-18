@@ -1,0 +1,24 @@
+#ifndef MEMORY_STICK_H_
+#define MEMORY_STICK_H_
+
+#include <unistd.h> 
+#include "utils.h"  
+
+
+typedef struct {
+    t_log*    logger;         
+    t_config* config;             
+    char*     log_level;           
+    char*     puerto_escucha; 
+    char*     ip_kernel_memory;
+    char*     puerto_kernel_memory; 
+    int       socket;  
+} t_memory_stick;
+
+
+t_memory_stick* inicializar_memory_stick(int argc, char* argv[]);
+void verificar_memory_stick (t_memory_stick* ms);
+void enviar_conexion(t_memory_stick* ms);
+void atender_conexiones(t_memory_stick* ms);
+
+#endif

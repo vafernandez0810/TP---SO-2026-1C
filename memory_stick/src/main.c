@@ -1,22 +1,13 @@
-#include <stdlib.h>
-#include <string.h>
-#include <commons/log.h>
-#include <commons/config.h>
 #include <commons/string.h>
-#include "utils.h"
+#include <commons/config.h>
+#include "memory_stick.h"
 
-
-#define CFG_IP_KERNEL_MEMORY     "IP_KERNEL_MEMORY"
-#define CFG_PUERTO_KERNEL_MEMORY "PUERTO_KERNEL_MEMORY"
-#define CFG_IP_CPU                  "IP_CPU"
-#define CFG_PUERTO_CPU              "PUERTO_CPU"
-#define CFG_LOG_LEVEL               "LOG_LEVEL"
-t_log* logger;
 int main(int argc, char* argv[]) {
     if (argc != 3) {
-        fprintf(stderr, "Uso: %s <memory_stick.config>\n", argv[0]);
-        return 1;
+        printf("Uso: ./bin/memory_stick [archivo_config] [Tamanio]\n");
+        return EXIT_FAILURE;    
     }
+    /*
     t_config* cfg = config_create(argv[1]);
     if (!cfg) {
         fprintf(stderr, "No se pudo abrir el archivo de configuracion: %s\n", argv[1]);
@@ -59,7 +50,16 @@ int main(int argc, char* argv[]) {
 
     agregar_a_paquete(paquete, mensaje,strlen(mensaje)+1 );
     enviar_paquete(paquete, socket_cliente_ms);
+    */
 
+    t_memory_stick* ms = inicializar_memory_stick(argc, argv);
+
+    verificar_memory_stick(ms);
+    
+    ms->socket = iniciar_servidor(ms->puerto_escucha);
+
+    atender_conexiones(ms);
+   
     return 0;
 
 }
