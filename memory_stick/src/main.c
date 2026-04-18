@@ -3,7 +3,7 @@
 #include <commons/log.h>
 #include <commons/config.h>
 #include <commons/string.h>
-#include <utils/socketClient/utils.h>
+#include "utils.h"
 
 
 #define CFG_IP_KERNEL_MEMORY     "IP_KERNEL_MEMORY"
@@ -17,7 +17,6 @@ int main(int argc, char* argv[]) {
         fprintf(stderr, "Uso: %s <memory_stick.config>\n", argv[0]);
         return 1;
     }
-
     t_config* cfg = config_create(argv[1]);
     if (!cfg) {
         fprintf(stderr, "No se pudo abrir el archivo de configuracion: %s\n", argv[1]);
@@ -54,7 +53,12 @@ int main(int argc, char* argv[]) {
     log_info(logger, "Conectando al Kernel Memory en %s:%s",
              ip_kernel_memory, puerto_kernel_memory);
 
-    enviar_mensaje("Hola", socket_cliente_ms);
+    // enviar_mensaje("Hola", socket_cliente_ms);
+    t_paquete * paquete  = crear_paquete(PAQUETE);
+    char* mensaje = "hola";
+
+    agregar_a_paquete(paquete, mensaje,strlen(mensaje)+1 );
+    enviar_paquete(paquete, socket_cliente_ms);
 
     return 0;
 
