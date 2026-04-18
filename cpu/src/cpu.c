@@ -31,7 +31,7 @@ t_cpu *  inicializarCpu(int argc, char* argv[]){
 
 int crearConexion(char *ip, char* puerto,t_log* logger){
     int socket = crear_conexion(ip, puerto);
-    /*
+    
     if(socket ==-1){
         log_debug(logger, "Error al conectar");
         int count= 0;
@@ -44,7 +44,7 @@ int crearConexion(char *ip, char* puerto,t_log* logger){
            count++;
         }
     }
-    */
+    
     return socket;
 }
 
