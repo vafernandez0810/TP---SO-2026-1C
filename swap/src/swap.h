@@ -8,8 +8,8 @@ typedef struct {
     t_log*    logger;         
     t_config* config; 
     char*     log_level;          
-    char*     ip_kernel_memory;
-    char*     puerto_kernel_memory; 
+    char*     ip_memory;
+    char*     puerto_memory; 
 } t_swap;
 
 
