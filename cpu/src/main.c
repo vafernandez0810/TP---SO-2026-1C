@@ -1,5 +1,10 @@
 #include <commons/config.h>
 #include "cpu.h"
+
+
+
+
+
 int main(int argc, char* argv[]) {
     
     // validarArgumentos(argv);
@@ -26,9 +31,8 @@ int main(int argc, char* argv[]) {
         comunicarse_con_conexion(cpuInit, socketMemory, "Memory Stick", CPU_MS_HANDSHAKE);
     }
 
-    // log_debug(logger, sizeof(argv));
 
-
+    
 
     
 

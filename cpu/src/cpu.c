@@ -71,6 +71,13 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
 
         switch(codOp)
         {
+
+            case SCHEDULER_PID:
+                log_info(cpu->logger, "%s Recibi un PID", modulo);
+                char* Pid = list_get(respuesta,1);
+                log_info(cpu->logger, "PID:%s ", Pid);
+
+
             case PEDIDO_DESCONEXION:
 
                 log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
