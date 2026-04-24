@@ -19,7 +19,13 @@ typedef enum
     SWAP_HANDSHAKE,
     MS_HANDSHAKE,
     CPU_KM_HANDSHAKE,
+<<<<<<< HEAD
     CPU_MS_HANDSHAKE
+=======
+    CPU_KS_HANDSHAKE,
+    CPU_MS_HANDSHAKE,
+    SCHEDULER_PID
+>>>>>>> 176a610 (protocolo de conexion con el cpu)
 } op_code;
 
 #endif 
