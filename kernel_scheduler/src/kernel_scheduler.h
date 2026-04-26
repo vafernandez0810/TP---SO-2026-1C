@@ -15,10 +15,16 @@ typedef struct {
     int       socket;  
 } t_kernel_scheduler;
 
+typedef struct {
+    int socket;
+    t_kernel_scheduler* ks;
+} t_atender_cliente_args;
 
 t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[]);
 void verificar_kernel_scheduler (t_kernel_scheduler* ks);
 void enviar_conexion(t_kernel_scheduler* ks);
+void* hilo_crear_conexion(void* arg);
 void atender_conexiones(t_kernel_scheduler* ks);
+void* hilo_atender_cliente(void* arg); 
 
 #endif

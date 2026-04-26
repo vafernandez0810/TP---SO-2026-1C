@@ -25,6 +25,7 @@ void verificar_kernel_scheduler(t_kernel_scheduler* ks)
     log_info(ks->logger, "IP Kernel Memory: %s", ks->ip_kernel_memory);
 }
 
+// Espera clientes y les crea un hilo
 void atender_conexiones(t_kernel_scheduler* ks)
 {
     int socket_escucha = ks->socket; 
@@ -34,21 +35,48 @@ void atender_conexiones(t_kernel_scheduler* ks)
         log_info(ks->logger, "Esperando Cliente...");
         int socket_cliente = esperar_cliente(socket_escucha);
         log_info(ks->logger, "Cliente conectado");
+        
 
-        while(1)
-        {
-            log_info(ks->logger, "Esperando paquete...");
-            t_list* paquete = recibir_paquete(socket_cliente);
+        t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
+        args->socket = socket_cliente;
+        args->ks = ks;
 
-            if (paquete == NULL) {
-                log_error(ks->logger, "El cliente se desconectó");
-                close(socket_cliente);
-                break; 
-            }
+        pthread_t hilo_id;
 
-            int codOp = *(int*)list_get(paquete, 0);
+        int hid = pthread_create(&hilo_id, NULL, hilo_atender_cliente, args);
 
-            switch(codOp)
+        if (hid != 0) {
+            
+            log_error(ks->logger, "No se pudo crear el hilo para el cliente");
+            free(args);
+            close(socket_cliente);
+        }
+
+        pthread_detach(hilo_id);
+    }
+}
+
+// Ejecuta una lógica dependiendo de que cliente es (I/O o CPU)
+void* hilo_atender_cliente(void* arg) 
+{
+    t_atender_cliente_args* args = (t_atender_cliente_args*) arg;
+    int socket_cliente = args->socket;
+    t_kernel_scheduler* ks = args->ks;
+    free(args);
+
+    while(1) {
+
+        t_list* paquete = recibir_paquete(socket_cliente);
+
+        if (paquete == NULL) {
+            log_error(ks->logger, "El cliente se desconectó");
+            close(socket_cliente);
+            return NULL; 
+        }
+
+        int codOp = *(int*)list_get(paquete, 0);
+        
+        switch(codOp)
             {
                 case IO_HANDSHAKE:
                 {
@@ -76,18 +104,38 @@ void atender_conexiones(t_kernel_scheduler* ks)
                     break;
 
             }
-            list_destroy_and_destroy_elements(paquete, free);
-        }
+        
+        list_destroy_and_destroy_elements(paquete, free);
     }
+    return NULL;
 }
 
+
+// Se conecta con Kernel Memory y les crea un hilo para comunicarse
 void enviar_conexion(t_kernel_scheduler* ks)
 {
+    pthread_t hilo_kernel_memory;
+    int hkm = pthread_create(&hilo_kernel_memory, NULL, hilo_crear_conexion, (void*)ks);
+
+    if(hkm != 0){
+        log_error(ks->logger, "Error al crear el Hilo de kernel Memory");
+        return; 
+    }
+
+    pthread_detach(hilo_kernel_memory);
+    log_info(ks->logger, "Hilo de conexión a Kernel Memory lanzado");
+}
+
+// Ejecuta la lógica de la comunicación entre Planificador y Kernel Memory
+void* hilo_crear_conexion(void* arg)
+{
+    t_kernel_scheduler* ks = (t_kernel_scheduler*) arg;
+
     int socket_kernel_memory = crear_conexion(ks->ip_kernel_memory, ks->puerto_kernel_memory);
 
     if (socket_kernel_memory == -1) {
-        log_error(ks->logger, "No pude conectarme al Scheduler");
-        return;
+        log_error(ks->logger, "No pude conectarme al Kernel Memory");
+        return NULL;
     }
 
     log_info(ks->logger, "Conexion Establecida con Kernel Memory");
@@ -99,8 +147,6 @@ void enviar_conexion(t_kernel_scheduler* ks)
 
     while(1)
     {
-        log_info(ks->logger, "Esperando Respuesta...");
-
         t_list* respuesta = recibir_paquete(socket_kernel_memory);
 
         if (respuesta == NULL) {
@@ -108,26 +154,24 @@ void enviar_conexion(t_kernel_scheduler* ks)
             break;
         }
 
-        int codOp = *(int*)list_get(respuesta,0);
+        int codOp = *(int*)list_get(respuesta, 0);
 
         switch(codOp)
         {
             case PEDIDO_DESCONEXION:
-
-                log_info(ks->logger, "Kernel Memory me pide desconectarme, un saludo");
-                return;
+                log_info(ks->logger, "Kernel Memory me pide desconectarme");
+                list_destroy_and_destroy_elements(respuesta, free);
+                return NULL;
 
             default:
-                log_info(ks->logger, "A %d no lo conozco, me las tomo", codOp); 
-                return;   
+                log_info(ks->logger, "Código %d no reconocido", codOp); 
+                break;   
         }
-
         list_destroy_and_destroy_elements(respuesta, free);
-
     }
 
     liberar_conexion(socket_kernel_memory);
-
+    return NULL;
 }
 
 
