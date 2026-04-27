@@ -59,4 +59,6 @@ t_cpu *  inicializarCpu(int argc, char* argv[]);
 int crearConexion(char *ip, char* puerto,t_log* logger);
 void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp);
 
+
+void ejecutar(t_cpu);
 #endif

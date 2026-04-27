@@ -11,6 +11,7 @@ int main(int argc, char* argv[]) {
     t_cpu* cpuInit = inicializarCpu( argc,argv);
 
 
+
     //conexion con el kernel
 
     int socketScheduler = crearConexion(cpuInit->ipScheduler, cpuInit->puertoScheduler,cpuInit->logger);
@@ -24,6 +25,9 @@ int main(int argc, char* argv[]) {
         log_debug(cpuInit->logger, "kernel Memory conectado");
         comunicarse_con_conexion(cpuInit, socketKernelMemory, "Kernel Memory", CPU_KM_HANDSHAKE);
     }
+    ejecutar(cpuInit);
+
+
 
     int socketMemory = crearConexion(cpuInit->ipMemory, cpuInit->puertoMemory,cpuInit->logger);
     if(socketMemory != -1){

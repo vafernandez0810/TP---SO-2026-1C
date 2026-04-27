@@ -74,9 +74,14 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
 
             case SCHEDULER_PID:
                 log_info(cpu->logger, "%s Recibi un PID", modulo);
-                char* Pid = list_get(respuesta,1);
-                log_info(cpu->logger, "PID:%s ", Pid);
+                char* pid = list_get(respuesta,1);
+                log_info(cpu->logger, "PID:%s ", pid);
+                cpu->pid_kernel = strdup(pid);
+                break;
 
+            case MEMORY_CONTEXT:
+                log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
+                break;
 
             case PEDIDO_DESCONEXION:
 
@@ -94,3 +99,8 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
 
     liberar_conexion(socket);
 };
+
+
+void ejecutar(t_cpu * cpu){
+    
+}

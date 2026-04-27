@@ -24,8 +24,8 @@ typedef enum
 =======
     CPU_KS_HANDSHAKE,
     CPU_MS_HANDSHAKE,
-    SCHEDULER_PID
->>>>>>> 176a610 (protocolo de conexion con el cpu)
+    SCHEDULER_PID,
+    MEMORY_CONTEXT
 } op_code;
 
 #endif 
