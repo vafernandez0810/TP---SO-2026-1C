@@ -39,6 +39,11 @@ void enviar_conexion(t_io* io)
     eliminar_paquete(paquete);
     log_info(io->logger, "HNDSHAKE enviado");
 
+    t_paquete* paquete2 = crear_paquete(IO_REQUEST);
+    enviar_paquete(paquete2, socket_scheduler);
+    eliminar_paquete(paquete2);
+    log_info(io->logger, "REQUEST enviado");
+
     while(1)
     {
         log_info(io->logger, "Esperando Respuesta...");
@@ -57,10 +62,12 @@ void enviar_conexion(t_io* io)
             case PEDIDO_DESCONEXION:
 
                 log_info(io->logger, "Planificador me pide desconectarme, un saludo");
+                list_destroy_and_destroy_elements(respuesta, free);
                 return;
 
             default:
-                log_info(io->logger, "A %d no lo conozco, me las tomo", codOp); 
+                log_info(io->logger, "A %d no lo conozco, me las tomo", codOp);
+                list_destroy_and_destroy_elements(respuesta, free);
                 return;   
         }
 

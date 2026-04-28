@@ -62,7 +62,6 @@ void* hilo_atender_cliente(void* arg)
     t_atender_cliente_args* args = (t_atender_cliente_args*) arg;
     int socket_cliente = args->socket;
     t_kernel_scheduler* ks = args->ks;
-    free(args);
 
     while(1) {
 
@@ -71,7 +70,7 @@ void* hilo_atender_cliente(void* arg)
         if (paquete == NULL) {
             log_error(ks->logger, "El cliente se desconectó");
             close(socket_cliente);
-            return NULL; 
+            return; 
         }
 
         int codOp = *(int*)list_get(paquete, 0);
@@ -81,35 +80,123 @@ void* hilo_atender_cliente(void* arg)
                 case IO_HANDSHAKE:
                 {
                     log_info(ks->logger, "El cliente se identifico como I/O");
-                    t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
-                    enviar_paquete(respuesta, socket_cliente);
-                    log_info(ks->logger, "Solicito que I/O se Desconecte");
-                    eliminar_paquete(respuesta);
+                    atender_io(args);
                     break;
                 }
 
                 case CPU_KS_HANDSHAKE:
                 {
                     log_info(ks->logger, "El cliente se identifico como CPU");
-                    t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
-                    enviar_paquete(respuesta, socket_cliente);
-                    log_info(ks->logger, "Solicito que CPU se Desconecte");
-                    eliminar_paquete(respuesta);
+                    atender_cpu(args);
                     break;
                 }
 
 
                 default:
                     log_info(ks->logger, "Código de Op: %d, no encontrado", codOp);
-                    break;
+                    list_destroy_and_destroy_elements(paquete, free);
+                    free(args);
+                    return;
 
             }
         
         list_destroy_and_destroy_elements(paquete, free);
     }
-    return NULL;
+    free(args);
+    return;
 }
 
+// Lógica que siguen los I/O para comunicarse con el Planificador
+void atender_io(t_atender_cliente_args* args)
+{   
+    int socket_cliente = args->socket;
+    t_kernel_scheduler* ks = args->ks;
+
+    while(1)
+    {
+        t_list* paquete = recibir_paquete(socket_cliente);
+
+        if (paquete == NULL) {
+            log_error(ks->logger, "El cliente se desconectó");
+            close(socket_cliente);
+            return; 
+        }
+
+        int codOp = *(int*)list_get(paquete, 0);
+
+        switch(codOp)
+        {
+            case IO_REQUEST:
+            {
+                log_info(ks->logger, "I/O Se conecto correctamente");
+
+                t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
+                enviar_paquete(respuesta, socket_cliente);
+                log_info(ks->logger, "Solicito que I/O se Desconecte");
+                eliminar_paquete(respuesta);
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                return;
+            }
+
+            default:
+            {
+                log_info(ks->logger, "Código de operación: %i desconocido", codOp);
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                return;
+            }
+        }
+        list_destroy_and_destroy_elements(paquete, free);
+        free(args);
+    }
+}
+
+// Lógica que siguen los CPU para comunicarse con el Planificador
+void atender_cpu(t_atender_cliente_args* args)
+{   
+    int socket_cliente = args->socket;
+    t_kernel_scheduler* ks = args->ks;
+
+    while(1)
+    {
+        t_list* paquete = recibir_paquete(socket_cliente);
+
+        if (paquete == NULL) {
+            log_error(ks->logger, "El cliente se desconectó");
+            close(socket_cliente);
+            return; 
+        }
+
+        int codOp = *(int*)list_get(paquete, 0);
+
+        switch(codOp)
+        {
+            case CPU_REQUEST:
+            {
+                log_info(ks->logger, "CPU Se conecto correctamente");
+
+                t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
+                enviar_paquete(respuesta, socket_cliente);
+                log_info(ks->logger, "Solicito que CPU se Desconecte");
+                eliminar_paquete(respuesta);
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                return;
+            }
+
+            default:
+            {
+                log_info(ks->logger, "Código de operación: %i desconocido", codOp);
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                return;
+            }
+        }
+        list_destroy_and_destroy_elements(paquete, free);
+        free(args);
+    }
+}
 
 // Se conecta con Kernel Memory y les crea un hilo para comunicarse
 void enviar_conexion(t_kernel_scheduler* ks)

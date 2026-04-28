@@ -6,14 +6,19 @@
 
 typedef enum
 {
-    IO_HANDSHAKE, // IO conectado a Planificador
-    IO_RESPUESTA, 
+    // I/O -> KERNEL SCHEDULER
+    IO_HANDSHAKE,
+    IO_REQUEST,
+
+    // CPU -> KERNEL SCHEDULER
+    CPU_KS_HANDSHAKE,
+    CPU_REQUEST,
+
     PEDIDO_DESCONEXION,
     KS_HANDSHAKE,
     SWAP_HANDSHAKE,
     MS_HANDSHAKE,
     CPU_KM_HANDSHAKE,
-    CPU_KS_HANDSHAKE,
     CPU_MS_HANDSHAKE
 } op_code;
 

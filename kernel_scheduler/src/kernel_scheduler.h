@@ -25,6 +25,8 @@ void verificar_kernel_scheduler (t_kernel_scheduler* ks);
 void enviar_conexion(t_kernel_scheduler* ks);
 void* hilo_crear_conexion(void* arg);
 void atender_conexiones(t_kernel_scheduler* ks);
-void* hilo_atender_cliente(void* arg); 
+void* hilo_atender_cliente(void* arg);
+void atender_io(t_atender_cliente_args* args); 
+void atender_cpu(t_atender_cliente_args* args);
 
 #endif
