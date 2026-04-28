@@ -20,11 +20,6 @@ t_cpu *  inicializarCpu(int argc, char* argv[]){
     strcat(buffer, "_log.log");
     cpuInit->logger= log_create (buffer, "[CPU]", 1, logLevelFromString(cpuInit->logLevel));
     log_debug(cpuInit->logger, "CPU INICIANDO...");
-
-    
-
-
-
     return cpuInit;
 }
 
@@ -81,6 +76,7 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
 
             case MEMORY_CONTEXT:
                 log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
+                char* context = list_get(respuesta,1);
                 break;
 
             case PEDIDO_DESCONEXION:
@@ -101,6 +97,15 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
 };
 
 
-void ejecutar(t_cpu * cpu){
-    
+void ejecutar(CPU * cpu ,Intruction *memoria){
+    while(cpu->ir){
+        Intruction * instr = &memoria[cpu->pc];
+
+        
+    }
+}
+
+
+void op_noop(CPU* cpu, Intruction* memory){
+    cpu->pc++;
 }
