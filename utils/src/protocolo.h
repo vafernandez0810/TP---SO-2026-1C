@@ -19,7 +19,10 @@ typedef enum
     SWAP_HANDSHAKE,
     MS_HANDSHAKE,
     CPU_KM_HANDSHAKE,
-    CPU_MS_HANDSHAKE
+    PC_CPU,
+    CPU_MS_HANDSHAKE,
+    SCHEDULER_PID,
+    MEMORY_CONTEXT
 } op_code;
 
 #endif 
