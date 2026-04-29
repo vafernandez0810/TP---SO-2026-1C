@@ -44,7 +44,7 @@ typedef struct {
 
 typedef struct {
     Registros reg;
-    int ir
+    int ir;
 } CPU;
 
 typedef struct{
@@ -53,17 +53,45 @@ typedef struct{
 }Contexto;
 
 typedef struct{
-    t_log * logger; 
+    // ---------------- LOG & CONFIG ----------------
+    t_log *logger;
+    t_config *config;
+
+    char *logLevel;
+
+    // ---------------- CONEXIONES ----------------
     char *ipScheduler;
     char *puertoScheduler;
-    t_config* config;
+
     char *ipKernelMemory;
     char *puertoKernelMemory;
+
     char *ipMemory;
     char *puertoMemory;
-    char *logLevel;
+
+    // ---------------- SOCKETS ----------------
+    int socket_scheduler;
+    int socket_memory;
+    int socket_kernel_memory;
+    int socket_interrupt;
+
+    // ---------------- PROCESO EN EJECUCIÓN ----------------
     char *pid_kernel;
-    Contexto * contexto
+
+    // ---------------- CONTEXTO ----------------
+    Contexto *contexto;
+
+    // ---------------- CONTROL CPU ----------------
+    int ejecutando;      // 1 = ejecutando, 0 = detenido
+    int desalojado;      // flag para corte de ejecución
+
+    // ---------------- INTERRUPCIONES ----------------
+    int interrupcion;            // flag (0/1)
+    char *pid_interrumpido;      // PID al que aplica la interrupción
+    int motivo_interrupcion;     // opcional (quantum, kill, etc.)
+
+    // ---------------- SINCRONIZACIÓN ----------------
+    pthread_mutex_t mutex_interrupcion;
 }t_cpu;
 
 typedef void (*instr_handler)(CPU*, Intruction*);
@@ -87,29 +115,7 @@ void op_stdin(CPU*, Intruction*);
 void op_init_proc(CPU*, Intruction*);
 void op_exit(CPU*, Intruction*);
 
-
-
-instr_handler tabla[TOTAL_ENUM] ={
-    [NOOP] = op_noop,
-    [SET] = op_set,
-    [SUM] = op_sum,
-    [SUB] = up_sub,
-    [JNZ] = op_jnz ,
-
-    [COPY_MEM]= op_copy_memory,
-    [MOV_IN]= op_mov_in,
-    [MOV_OUT]= op_mov_out,
-    [MUTEX_CREATE]= op_mutex_create,
-    [MUTEX_LOCK]= op_mutex_lock,
-    [MUTEX_UNLOCK]= op_mutex_unlock,
-    [MEM_ALLOC] = op_mem_alloc,
-    [MEM_FREE]= op_mem_free,
-    [SLEEP]= op_sleep,
-    [STDOUT]= op_stdout,
-    [STDIN] = op_stdin,
-    [INIT_PROC]= op_init_proc,
-    [EXIT]= op_exit,
-};
+extern instr_handler tabla[TOTAL_ENUM];
 
 
 
@@ -118,7 +124,7 @@ int crearConexion(char *ip, char* puerto,t_log* logger);
 void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp);
 
 
-void ejecutar(CPU, Intruction);
+void *hiloAtenderInstruccion(void* arg);
 #endif
 
-void CargarContexto
+// void CargarContexto

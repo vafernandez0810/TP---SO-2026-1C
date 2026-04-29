@@ -1,5 +1,28 @@
 #include "cpu.h"
 
+instr_handler tabla[TOTAL_ENUM] ={
+    [NOOP] = op_noop,
+    [SET] = op_set,
+    [SUM] = op_sum,
+    [SUB] = up_sub,
+    [JNZ] = op_jnz ,
+    [COPY_MEM]= op_copy_memory,
+    [MOV_IN]= op_mov_in,
+    [MOV_OUT]= op_mov_out,
+    [MUTEX_CREATE]= op_mutex_create,
+    [MUTEX_LOCK]= op_mutex_lock,
+    [MUTEX_UNLOCK]= op_mutex_unlock,
+    [MEM_ALLOC] = op_mem_alloc,
+    [MEM_FREE]= op_mem_free,
+    [SLEEP]= op_sleep,
+    [STDOUT]= op_stdout,
+    [STDIN] = op_stdin,
+    [INIT_PROC]= op_init_proc,
+    [EXIT]= op_exit,
+};
+
+
+
 t_cpu *  inicializarCpu(int argc, char* argv[]){
     t_cpu * cpuInit = malloc(sizeof(t_cpu));
 
@@ -97,15 +120,22 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
 };
 
 
-void ejecutar(CPU * cpu ,Intruction *memoria){
-    while(cpu->ir){
-        Intruction * instr = &memoria[cpu->pc];
-
-        
+void *hiloAtenderInstruccion(void* arg){
+    t_cpu *cpu = (t_cpu*) arg;
+    while(1){
+        Intruction inst = fetch(cpu);
     }
+
+    return NULL;
 }
 
 
 void op_noop(CPU* cpu, Intruction* memory){
-    cpu->pc++;
+    cpu->reg.pc++;
+}
+
+
+
+Intruction fetch(t_cpu* cpu){
+    
 }
