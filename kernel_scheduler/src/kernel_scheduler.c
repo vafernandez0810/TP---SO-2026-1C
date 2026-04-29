@@ -11,7 +11,7 @@ t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[])
     ks->puerto_kernel_memory = config_get_string_value(ks->config, "PUERTO_KERNEL_MEMORY");
     ks->ip_kernel_memory     = config_get_string_value(ks->config, "IP_KERNEL_MEMORY");
     ks->logger               = log_create("kernel_scheduler.log", "KERNEL_SCHEDULER", true, logLevelFromString(ks->log_level));
-    ks->pid_kernel           =  argv[2];
+
 
     return ks;
 }
@@ -87,21 +87,7 @@ void* hilo_atender_cliente(void* arg)
                 case CPU_KS_HANDSHAKE:
                 {
                     log_info(ks->logger, "El cliente se identifico como CPU");
-                    
-                    //enviar PID
-                    t_paquete* respuesta = crear_paquete(SCHEDULER_PID);
-                    agregar_a_paquete(respuesta, ks->pid_kernel, strlen(ks->pid_kernel) +1);
-                    log_info(ks->logger, "agrego el paquete ");
-
-                    enviar_paquete(respuesta, socket_cliente);
-                    log_info(ks->logger, "Envio el pid %s a la cpu", ks->pid_kernel);
-                    eliminar_paquete(respuesta);
-
-                    //pedido de desconexion
-                    respuesta = crear_paquete(PEDIDO_DESCONEXION);
-                    enviar_paquete(respuesta, socket_cliente);
-                    log_info(ks->logger, "Solicito que CPU se Desconecte");
-                    eliminar_paquete(respuesta);
+                    atender_cpu(args);
                     break;
                 }
 

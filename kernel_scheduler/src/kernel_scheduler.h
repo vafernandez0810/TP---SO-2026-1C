@@ -13,7 +13,6 @@ typedef struct {
     char*     ip_kernel_memory;
     char*     puerto_kernel_memory; 
     int       socket;  
-    char* pid_kernel;
 } t_kernel_scheduler;
 
 typedef struct {
