@@ -36,11 +36,11 @@ int main(int argc, char* argv[]) {
 
 
     //fetch
-     int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpuInit);
+    int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpuInit);
 
 
     //hilo de interrupcion
-    int t_error_interrupcion = pthread_create(&interrupcion_hilo, NULL, hiloAtenderInstruccion, cpuInit);
+    int t_error_interrupcion = pthread_create(&interrupcion_hilo, NULL, hiloAtenderInterrupcion, cpuInit);
 
 
     

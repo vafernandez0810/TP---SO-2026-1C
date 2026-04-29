@@ -23,12 +23,12 @@ typedef enum{
     INIT_PROC,
     EXIT,
     TOTAL_ENUM
-}CodOp;
+}InstOperacion;
 
 
 
 typedef struct {
-    CodOp op;
+    InstOperacion op;
     int val1;
     int val2;
 
@@ -42,10 +42,6 @@ typedef struct {
     uint32_t EAX,EBX, ECX,EDX,SI,DI;
 }Registros;
 
-typedef struct {
-    Registros reg;
-    int ir;
-} CPU;
 
 typedef struct{
     Registros reg;
@@ -94,34 +90,35 @@ typedef struct{
     pthread_mutex_t mutex_interrupcion;
 }t_cpu;
 
-typedef void (*instr_handler)(CPU*, Intruction*);
+typedef void (*instr_handler)(t_cpu*, Intruction*);
 
-void op_noop(CPU*, Intruction*);
-void op_set(CPU*, Intruction*);
-void op_sum(CPU*, Intruction*);
-void up_sub(CPU*, Intruction*);
-void op_jnz(CPU*, Intruction*);
-void op_copy_memory(CPU*, Intruction*);
-void op_mov_in(CPU*, Intruction*);
-void op_mov_out(CPU*, Intruction*);
-void op_mutex_create(CPU*, Intruction*);
-void op_mutex_lock(CPU*, Intruction*);
-void op_mutex_unlock(CPU*, Intruction*);
-void op_mem_alloc(CPU*, Intruction*);
-void op_mem_free(CPU*, Intruction*);
-void op_sleep(CPU*, Intruction*);
-void op_stdout(CPU*, Intruction*);
-void op_stdin(CPU*, Intruction*);
-void op_init_proc(CPU*, Intruction*);
-void op_exit(CPU*, Intruction*);
+void op_noop(t_cpu*, Intruction*);
+void op_set(t_cpu*, Intruction*);
+void op_sum(t_cpu*, Intruction*);
+void up_sub(t_cpu*, Intruction*);
+void op_jnz(t_cpu*, Intruction*);
+void op_copy_memory(t_cpu*, Intruction*);
+void op_mov_in(t_cpu*, Intruction*);
+void op_mov_out(t_cpu*, Intruction*);
+void op_mutex_create(t_cpu*, Intruction*);
+void op_mutex_lock(t_cpu*, Intruction*);
+void op_mutex_unlock(t_cpu*, Intruction*);
+void op_mem_alloc(t_cpu*, Intruction*);
+void op_mem_free(t_cpu*, Intruction*);
+void op_sleep(t_cpu*, Intruction*);
+void op_stdout(t_cpu*, Intruction*);
+void op_stdin(t_cpu*, Intruction*);
+void op_init_proc(t_cpu*, Intruction*);
+void op_exit(t_cpu*, Intruction*);
 
 extern instr_handler tabla[TOTAL_ENUM];
 
+Intruction fetch(t_cpu* cpu);
 
 
 t_cpu *  inicializarCpu(int argc, char* argv[]);
 int crearConexion(char *ip, char* puerto,t_log* logger);
-void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp);
+void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code InstOperacion);
 
 
 void *hiloAtenderInstruccion(void* arg);

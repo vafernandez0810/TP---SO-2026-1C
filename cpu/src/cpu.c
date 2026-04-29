@@ -124,18 +124,28 @@ void *hiloAtenderInstruccion(void* arg){
     t_cpu *cpu = (t_cpu*) arg;
     while(1){
         Intruction inst = fetch(cpu);
+        // decode_execute(cpu ,&inst);
     }
 
     return NULL;
 }
 
 
-void op_noop(CPU* cpu, Intruction* memory){
-    cpu->reg.pc++;
-}
-
 
 
 Intruction fetch(t_cpu* cpu){
+    t_paquete *paquete  = crear_paquete(PC_CPU);
+    agregar_a_paquete(paquete, cpu->contexto->reg.pc, sizeof(int)); // el PC esta en veremos de como lo mando 
+    enviar_paquete(paquete, cpu->socket_kernel_memory);
+
+    t_list *respuesta = recibir_paquete(cpu->socket_kernel_memory);
     
+    Intruction instr;
+
+    instr.op = *(int*)list_get(respuesta,0);
+    instr.val1 = (int* )list_get(respuesta,1);
+    instr.val2 =(int* )list_get(respuesta,2);
+    
+    list_destroy_and_destroy_elements(respuesta, free);
+    return instr;
 }
