@@ -40,7 +40,7 @@ int main(int argc, char* argv[]) {
 
 
     //hilo de interrupcion
-    int t_error_interrupcion = pthread_create(&interrupcion_hilo, NULL, hiloAtenderInterrupcion, cpuInit);
+    //  int t_error_interrupcion = pthread_create(&interrupcion_hilo, NULL, hiloAtenderInterrupcion, cpuInit);
 
 
     

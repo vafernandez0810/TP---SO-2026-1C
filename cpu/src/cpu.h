@@ -44,7 +44,7 @@ typedef struct {
 
 
 typedef struct{
-    Registros reg;
+    Registros *reg;
     void* tabla_segmentos;
 }Contexto;
 
@@ -122,6 +122,6 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code InstO
 
 
 void *hiloAtenderInstruccion(void* arg);
-#endif
 
-// void CargarContexto
+void decode_execute(t_cpu* cpu , Intruction *inst);
+#endif
