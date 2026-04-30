@@ -7,6 +7,22 @@ int main(int argc, char* argv[]) {
         printf("Uso: ./bin/memory_stick [archivo_config] [Tamanio]\n");
         return EXIT_FAILURE;    
     }
+
+    t_memory_stick* ms = inicializar_memory_stick(argc, argv);
+
+    verificar_memory_stick(ms);
+
+    enviar_conexion(ms);
+
+    ms->socket = iniciar_servidor(ms->puerto_escucha);
+
+    atender_conexiones(ms);
+   
+
+    return 0;
+
+}
+
     /*
     t_config* cfg = config_create(argv[1]);
     if (!cfg) {
@@ -52,14 +68,3 @@ int main(int argc, char* argv[]) {
     enviar_paquete(paquete, socket_cliente_ms);
     */
 
-    t_memory_stick* ms = inicializar_memory_stick(argc, argv);
-
-    verificar_memory_stick(ms);
-    
-    ms->socket = iniciar_servidor(ms->puerto_escucha);
-
-    atender_conexiones(ms);
-   
-    return 0;
-
-}
