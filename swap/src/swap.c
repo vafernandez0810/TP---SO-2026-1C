@@ -49,7 +49,7 @@ void enviar_conexion(t_swap* swap)
             break;
         }
 
-        int codOp = (int)list_get(respuesta,0);
+        int codOp = *(int*)list_get(respuesta,0);
 
         switch(codOp)
         {

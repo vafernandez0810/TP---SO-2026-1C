@@ -68,3 +68,52 @@ void atender_conexiones(t_memory_stick* ms)
         }
     }
 }
+
+void enviar_conexion(t_memory_stick* ms){
+    int socket_kernel_memory = crear_conexion(ms->ip_kernel_memory, ms->puerto_kernel_memory);
+
+    if(socket_kernel_memory == -1){
+        log_error(ms->logger, "No se pudo conectar con Kernel Memory");
+        return;
+    }
+    
+    log_info(ms->logger, "Conexión establecida con Kernel Memory");
+
+    t_paquete* paquete = crear_paquete(MS_HANDSHAKE);
+    enviar_paquete(paquete, socket_kernel_memory);
+    log_info(ms->logger, "Handshake enviado a Kernel Memory");
+    eliminar_paquete(paquete);
+
+    t_paquete* req_paquete = crear_paquete(MS_REQUEST);
+    enviar_paquete(req_paquete, socket_kernel_memory);
+    log_info(ms->logger, "MS_REQUEST enviado a Kernel Memory");
+    eliminar_paquete(req_paquete);
+
+    while (1)
+    {
+        log_info(ms->logger, "Esperando respuesta de Kernel Memory...");
+        t_list* paquete_recibido = recibir_paquete(socket_kernel_memory);
+
+        if(paquete_recibido == NULL){
+            log_error(ms->logger, "Kernel Memory se desconectó");
+            close(socket_kernel_memory);
+            return;
+        }
+
+        int codOp= *(int*)list_get(paquete_recibido, 0);
+
+        switch(codOp)
+        {
+            case PEDIDO_DESCONEXION:
+                log_info(ms->logger, "Pedido de desconexion recibido de Kernel Memory");
+                list_destroy_and_destroy_elements(paquete_recibido, free);
+                return;
+
+            default:
+                log_info(ms->logger, "Código de Op desconocido de Kernel Memory: %d", codOp);
+                list_destroy_and_destroy_elements(paquete_recibido, free);
+                break;
+        }
+    }
+    
+}
