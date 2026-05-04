@@ -29,8 +29,8 @@ typedef enum{
 
 typedef struct {
     InstOperacion op;
-    int val1;
-    int val2;
+    char* val1;
+    char* val2;
 
 }Intruction;
 
