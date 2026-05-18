@@ -7,32 +7,74 @@
 
 int main(int argc, char* argv[]) {
     
-    // validarArgumentos(argv);
-    t_cpu* cpuInit = inicializarCpu( argc,argv);
-    pthread_t hilo_instrucciones;
-    pthread_t interrupcion_hilo;
+     t_cpu* cpu = inicializarCpu(argc, argv);
 
+    // ── Hilo 1: Kernel Scheduler ──────────────────────────────
+    int socketScheduler = crearConexion(cpu->ipScheduler, cpu->puertoScheduler, cpu->logger);
 
+    pthread_t hilo_scheduler;
 
-    //conexion con el kernel
+    if (socketScheduler != -1) {
+        t_hilo_conexion_args* args_ks = malloc(sizeof(t_hilo_conexion_args));
+        args_ks->cpu    = cpu;
+        args_ks->socket = socketScheduler;
+        args_ks->modulo = "Kernel Scheduler";
 
-    cpuInit->socket_scheduler= crearConexion(cpuInit->ipScheduler, cpuInit->puertoScheduler,cpuInit->logger);
-    if(cpuInit->socket_scheduler != -1){
-        log_debug(cpuInit->logger, "kernel Scheduler conectado");
-        comunicarse_con_conexion(cpuInit, cpuInit->socket_scheduler, "Kernel Scheduler", CPU_KS_HANDSHAKE);
+        if (pthread_create(&hilo_scheduler, NULL, hilo_escuchar_scheduler, args_ks) != 0) {
+            log_error(cpu->logger, "Error al crear hilo del Kernel Scheduler");
+            free(args_ks);
+        } else {
+            log_debug(cpu->logger, "Hilo Kernel Scheduler lanzado");
+        }
     }
-    
-    cpuInit->socket_kernel_memory = crearConexion(cpuInit->ipKernelMemory, cpuInit->puertoKernelMemory,cpuInit->logger);
-    if(cpuInit->socket_kernel_memory  != -1){
-        log_debug(cpuInit->logger, "kernel Memory conectado");
-        comunicarse_con_conexion(cpuInit, cpuInit->socket_kernel_memory , "Kernel Memory", CPU_KM_HANDSHAKE);
+
+    // ── Hilo 2: Kernel Memory ─────────────────────────────────
+    int socketKernelMemory = crearConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, cpu->logger);
+
+    pthread_t hilo_km;
+
+    if (socketKernelMemory != -1) {
+        t_hilo_conexion_args* args_km = malloc(sizeof(t_hilo_conexion_args));
+        args_km->cpu    = cpu;
+        args_km->socket = socketKernelMemory;
+        args_km->modulo = "Kernel Memory";
+
+        if (pthread_create(&hilo_km, NULL, hilo_escuchar_kernel_memory, args_km) != 0) {
+            log_error(cpu->logger, "Error al crear hilo del Kernel Memory");
+            free(args_km);
+        } else {
+            log_debug(cpu->logger, "Hilo Kernel Memory lanzado");
+        }
     }
 
-    cpuInit->socket_memory = crearConexion(cpuInit->ipMemory, cpuInit->puertoMemory,cpuInit->logger);
-    if(cpuInit->socket_memory != -1){
-        log_debug(cpuInit->logger, "Memory conectado");
-        comunicarse_con_conexion(cpuInit, cpuInit->socket_memory, "Memory Stick", CPU_MS_HANDSHAKE);
+    // ── Hilo 3: Memory ───────────────────────────────────────
+    int socketMemory = crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger);
+
+    pthread_t hilo_memory;
+
+    if (socketMemory != -1) {
+        t_hilo_conexion_args* args_ms = malloc(sizeof(t_hilo_conexion_args));
+        args_ms->cpu    = cpu;
+        args_ms->socket = socketMemory;
+        args_ms->modulo = "Memory";
+
+        if (pthread_create(&hilo_memory, NULL, hilo_escuchar_memory, args_ms) != 0) {
+            log_error(cpu->logger, "Error al crear hilo de Memory");
+            free(args_ms);
+        } else {
+            log_debug(cpu->logger, "Hilo Memory lanzado");
+        }
     }
+
+    // El main queda vivo esperando que el hilo del Scheduler termine.
+    // Ese hilo es el "dueño" del ciclo de vida de la CPU.
+    // KM y Memory se detachan porque son auxiliares.
+    pthread_detach(hilo_km);
+    pthread_detach(hilo_memory);
+    pthread_join(hilo_scheduler, NULL);  // bloquea hasta que el Scheduler
+                                         // mande PEDIDO_DESCONEXION
+
+    log_info(cpu->logger, "CPU finalizada");
 
 
     //fetch

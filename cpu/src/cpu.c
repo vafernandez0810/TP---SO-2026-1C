@@ -1,4 +1,5 @@
 #include "cpu.h"
+#include <pthread.h>
 
 instr_handler tabla[TOTAL_ENUM] ={
     [NOOP] = op_noop,
@@ -23,92 +24,237 @@ instr_handler tabla[TOTAL_ENUM] ={
 
 
 
-t_cpu *  inicializarCpu(int argc, char* argv[]){
-    t_cpu * cpuInit = malloc(sizeof(t_cpu));
+t_cpu* inicializarCpu(int argc, char* argv[])
+{
+    t_cpu* cpu = malloc(sizeof(t_cpu));
 
-    cpuInit->config =  config_create(argv[1]);
-    cpuInit->logLevel = config_get_string_value(cpuInit->config, "LOG_LEVEL");
-    cpuInit->ipScheduler = config_get_string_value(cpuInit->config, "IP_SCHEDULER");
-    cpuInit->puertoScheduler = config_get_string_value(cpuInit->config, "PUERTO_SCHEDULER");
-
-    cpuInit->ipKernelMemory = config_get_string_value(cpuInit->config, "IP_KERNEL_MEMORY");
-    cpuInit->puertoKernelMemory = config_get_string_value(cpuInit->config, "PUERTO_KERNEL_MEMORY");
-
-    cpuInit->ipMemory = config_get_string_value(cpuInit->config, "IP_MEMORY");
-    cpuInit->puertoMemory = config_get_string_value(cpuInit->config, "PUERTO_MEMORY");
-
+    cpu->config             = config_create(argv[1]);
+    cpu->logLevel           = config_get_string_value(cpu->config, "LOG_LEVEL");
+    cpu->ipScheduler        = config_get_string_value(cpu->config, "IP_SCHEDULER");
+    cpu->puertoScheduler    = config_get_string_value(cpu->config, "PUERTO_SCHEDULER");
+    cpu->ipKernelMemory     = config_get_string_value(cpu->config, "IP_KERNEL_MEMORY");
+    cpu->puertoKernelMemory = config_get_string_value(cpu->config, "PUERTO_KERNEL_MEMORY");
+    cpu->ipMemory           = config_get_string_value(cpu->config, "IP_MEMORY");
+    cpu->puertoMemory       = config_get_string_value(cpu->config, "PUERTO_MEMORY");
 
     char buffer[50] = "Cpu_";
     strcat(buffer, argv[2]);
     strcat(buffer, "_log.log");
-    cpuInit->logger= log_create (buffer, "[CPU]", 1, logLevelFromString(cpuInit->logLevel));
-    log_debug(cpuInit->logger, "CPU INICIANDO...");
-    return cpuInit;
+    cpu->logger = log_create(buffer, "[CPU]", 1, logLevelFromString(cpu->logLevel));
+    log_debug(cpu->logger, "CPU INICIANDO...");
+
+    return cpu;
 }
 
-
-int crearConexion(char *ip, char* puerto,t_log* logger){
+int crearConexion(char* ip, char* puerto, t_log* logger)
+{
     int socket = crear_conexion(ip, puerto);
-    
-    if(socket ==-1){
-        log_debug(logger, "Error al conectar");
+
+    if (socket == -1) {
+        int count = 0;
+        while (count <= 3 && socket == -1) {
+            log_debug(logger, "Reintentando conexión... intento %d", count + 1);
+            sleep(2);
+            socket = crear_conexion(ip, puerto);
+            count++;
+        }
     }
-    
+
     return socket;
 }
 
-void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp)
+// ─────────────────────────────────────────────────────────────
+// Hilo 1 — Kernel Scheduler
+// Handshake: CPU_KS_HANDSHAKE
+// Recibe:    CPU_REQUEST (cuando el Scheduler le manda trabajo)
+// Termina:   PEDIDO_DESCONEXION
+// ─────────────────────────────────────────────────────────────
+void* hilo_escuchar_scheduler(void* arg)
 {
+    t_hilo_conexion_args* args  = (t_hilo_conexion_args*) arg;
+    t_cpu*                cpu    = args->cpu;
+    int                   socket = args->socket;
 
-    t_paquete* paquete = crear_paquete(codOp);
-    enviar_paquete(paquete, socket);
-    eliminar_paquete(paquete);
-    log_info(cpu->logger, "HNDSHAKE enviado");
+    // 1. Handshake inicial
+    t_paquete* hs = crear_paquete(CPU_KS_HANDSHAKE);
+    enviar_paquete(hs, socket);
+    eliminar_paquete(hs);
+    log_info(cpu->logger, "Handshake enviado al Kernel Scheduler");
 
-    while(1)
-    {
-        log_info(cpu->logger, "Esperando Respuesta...");
+    // 2. Loop de escucha — acá el Scheduler manda trabajo
+    while (1) {
+        log_info(cpu->logger, "[KS] Esperando instruccion...");
 
-        t_list* respuesta = recibir_paquete(socket);
+        t_list* paquete = recibir_paquete(socket);
 
-        if (respuesta == NULL) {
-            log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
+        if (paquete == NULL) {
+            log_error(cpu->logger, "Se perdió la conexión con Kernel Scheduler");
             break;
         }
 
-        int codOp = *(int*)list_get(respuesta,0);
+        int codOp = *(int*) list_get(paquete, 0);
 
-        switch(codOp)
+        switch (codOp)
         {
+            case CPU_REQUEST:
+            {
+                // El Scheduler nos manda un proceso a ejecutar.
+                // Por ahora solo logueamos — acá va el fetch-decode-execute.
+                // Los datos del proceso vendrían en lista[1], lista[2], etc.
+                log_info(cpu->logger, "[KS] Recibí un proceso a ejecutar");
 
-            case SCHEDULER_PID:
-                log_info(cpu->logger, "%s Recibi un PID", modulo);
-                char* pid = list_get(respuesta,1);
-                log_info(cpu->logger, "PID:%s ", pid);
-                cpu->pid_kernel = strdup(pid);
-                break;
+                // TODO: ejecutar el proceso
+                // Cuando terminés, avisás al Scheduler el resultado:
+                // t_paquete* resultado = crear_paquete(CPU_REQUEST);
+                // agregar_a_paquete(resultado, &pid, sizeof(int));
+                // enviar_paquete(resultado, socket);
+                // eliminar_paquete(resultado);
 
-            case MEMORY_CONTEXT:
-                log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
-                char* context = list_get(respuesta,1);
+                list_destroy_and_destroy_elements(paquete, free);
                 break;
+            }
 
             case PEDIDO_DESCONEXION:
-
-                log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
-                return;
+            {
+                log_info(cpu->logger, "[KS] Kernel Scheduler pidió desconexión");
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                liberar_conexion(socket);
+                return NULL;   // termina el hilo → pthread_join en main desbloquea
+            }
 
             default:
-                log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp); 
-                return;   
+                log_info(cpu->logger, "[KS] op_code %d desconocido", codOp);
+                list_destroy_and_destroy_elements(paquete, free);
+                break;
         }
-
-        list_destroy_and_destroy_elements(respuesta, free);
-
     }
 
+    free(args);
     liberar_conexion(socket);
-};
+    return NULL;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Hilo 2 — Kernel Memory
+// Handshake: CPU_KM_HANDSHAKE
+// Recibe:    CPU_KM_REQUEST (respuestas de memoria)
+// Termina:   PEDIDO_DESCONEXION
+// ─────────────────────────────────────────────────────────────
+void* hilo_escuchar_kernel_memory(void* arg)
+{
+    t_hilo_conexion_args* args  = (t_hilo_conexion_args*) arg;
+    t_cpu*                cpu    = args->cpu;
+    int                   socket = args->socket;
+
+    t_paquete* hs = crear_paquete(CPU_KM_HANDSHAKE);
+    enviar_paquete(hs, socket);
+    eliminar_paquete(hs);
+    log_info(cpu->logger, "Handshake enviado al Kernel Memory");
+
+    while (1) {
+        log_info(cpu->logger, "[KM] Esperando respuesta...");
+
+        t_list* paquete = recibir_paquete(socket);
+
+        if (paquete == NULL) {
+            log_error(cpu->logger, "Se perdió la conexión con Kernel Memory");
+            break;
+        }
+
+        int codOp = *(int*) list_get(paquete, 0);
+
+        switch (codOp)
+        {
+            case CPU_KM_REQUEST:
+            {
+                // Kernel Memory nos responde una operación de memoria
+                log_info(cpu->logger, "[KM] Respuesta de Kernel Memory recibida");
+                // TODO: procesar la respuesta
+                list_destroy_and_destroy_elements(paquete, free);
+                break;
+            }
+
+            case PEDIDO_DESCONEXION:
+            {
+                log_info(cpu->logger, "[KM] Kernel Memory pidió desconexión");
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                liberar_conexion(socket);
+                return NULL;
+            }
+
+            default:
+                log_info(cpu->logger, "[KM] op_code %d desconocido", codOp);
+                list_destroy_and_destroy_elements(paquete, free);
+                break;
+        }
+    }
+
+    free(args);
+    liberar_conexion(socket);
+    return NULL;
+}
+
+// ─────────────────────────────────────────────────────────────
+// Hilo 3 — Memory (Memory Stick)
+// Handshake: CPU_MS_HANDSHAKE
+// Recibe:    MS_REQUEST (respuestas del memory stick)
+// Termina:   PEDIDO_DESCONEXION
+// ─────────────────────────────────────────────────────────────
+void* hilo_escuchar_memory(void* arg)
+{
+    t_hilo_conexion_args* args  = (t_hilo_conexion_args*) arg;
+    t_cpu*                cpu    = args->cpu;
+    int                   socket = args->socket;
+
+    t_paquete* hs = crear_paquete(CPU_MS_HANDSHAKE);
+    enviar_paquete(hs, socket);
+    eliminar_paquete(hs);
+    log_info(cpu->logger, "Handshake enviado a Memory");
+
+    while (1) {
+        log_info(cpu->logger, "[MS] Esperando respuesta...");
+
+        t_list* paquete = recibir_paquete(socket);
+
+        if (paquete == NULL) {
+            log_error(cpu->logger, "Se perdió la conexión con Memory");
+            break;
+        }
+
+        int codOp = *(int*) list_get(paquete, 0);
+
+        switch (codOp)
+        {
+            case MS_REQUEST:
+            {
+                log_info(cpu->logger, "[MS] Respuesta de Memory recibida");
+                // TODO: procesar la respuesta
+                list_destroy_and_destroy_elements(paquete, free);
+                break;
+            }
+
+            case PEDIDO_DESCONEXION:
+            {
+                log_info(cpu->logger, "[MS] Memory pidió desconexión");
+                list_destroy_and_destroy_elements(paquete, free);
+                free(args);
+                liberar_conexion(socket);
+                return NULL;
+            }
+
+            default:
+                log_info(cpu->logger, "[MS] op_code %d desconocido", codOp);
+                list_destroy_and_destroy_elements(paquete, free);
+                break;
+        }
+    }
+
+    free(args);
+    liberar_conexion(socket);
+    return NULL;
+}
 
 void decode_execute(t_cpu* cpu , Intruction *inst){
     instr_handler funcion = tabla[inst->op];
