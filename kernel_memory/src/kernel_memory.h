@@ -45,8 +45,11 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente);
 /* Handler para sesiones de CPU (loop recv + procesado). */
 void atender_cpu(t_kernel_memory* km, int socket_cliente);
 
-void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+//void manejar_get_contexto(t_kernel_memory* km, int socket, t_list* paquete);
+//void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
+
 /*
+void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void atender_kernel_scheduler(t_atender_cliente_args* args);
 void atender_swap(t_atender_cliente_args* args);
 void atender_memory_stick(t_atender_cliente_args* args);

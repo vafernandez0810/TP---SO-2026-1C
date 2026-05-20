@@ -30,9 +30,14 @@ typedef enum
     //CPU-> KERNEL MEMORY
     CPU_KM_HANDSHAKE,
     CPU_KM_REQUEST,
+    CPU_KM_GET_CONTEXTO,
+    KM_SET_CONTEXTO,
+    KM_CONTEXTO,
+    KM_OK,
+    
 
     PEDIDO_DESCONEXION,
-    CPU_MS_HANDSHAKE
+    CPU_MS_HANDSHAKE,
 } op_code;
 
 #endif 
