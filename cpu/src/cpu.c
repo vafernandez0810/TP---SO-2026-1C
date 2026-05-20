@@ -46,18 +46,14 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     return cpu;
 }
 
-int crearConexion(char* ip, char* puerto, t_log* logger)
+int crearConexion(char* ip, char* puerto, t_log* logger, char * modulo)
 {
     int socket = crear_conexion(ip, puerto);
 
     if (socket == -1) {
-        int count = 0;
-        while (count <= 3 && socket == -1) {
-            log_debug(logger, "Reintentando conexión... intento %d", count + 1);
-            sleep(2);
-            socket = crear_conexion(ip, puerto);
-            count++;
-        }
+
+            log_debug(logger, "No se pudo conectar al modulo %s", modulo );
+
     }
 
     return socket;

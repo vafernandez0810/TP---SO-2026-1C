@@ -28,26 +28,39 @@ void op_noop(t_cpu* cpu, Intruction* instruccion){
 void op_set(t_cpu* cpu, Intruction* instruccion){
     uint8_t * registro = getRegistro(cpu, instruccion->val1);
     *registro = instruccion->val2;
-    cpu->contexto->reg->pc;
+    cpu->contexto->reg->pc++;
 
 }
 void op_sum(t_cpu* cpu, Intruction* instruccion){
     uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
-    uint8_t * valor2 = getRegistro(cpu, instruccion->val1);
-    *valor1 = valor1+ valor2;
-    cpu->contexto->reg->pc;
+    uint8_t * valor2 = getRegistro(cpu, instruccion->val2);
+    *valor1 = *valor1 + *valor2;
+    cpu->contexto->reg->pc++;
 
 }
 void up_sub(t_cpu* cpu, Intruction* instruccion){
+    uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
+    uint8_t * valor2 = getRegistro(cpu, instruccion->val2);
+    *valor1 = *valor1 - *valor2;
+
+    cpu->contexto->reg->pc++;
 
 }
 void op_jnz(t_cpu* cpu, Intruction* instruccion){
+    uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
+    if(instruccion->val2  != 0 ){
+        cpu->contexto->reg->pc = instruccion->val2;
+    }
+
+    cpu->contexto->reg->pc++;
 
 }
 void op_copy_memory(t_cpu* cpu, Intruction* instruccion){
+    cpu->contexto->reg->pc;
 
 }
 void op_mov_in(t_cpu* cpu, Intruction* instruccion){
+    cpu->contexto->reg->pc;
 
 }
 void op_mov_out(t_cpu* cpu, Intruction* instruccion){

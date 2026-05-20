@@ -24,44 +24,6 @@ typedef enum{
     EXIT,
     TOTAL_ENUM
 }InstOperacion;
-
-typedef struct {
-    t_log*   logger; 
-    char*    ipScheduler;
-    char*    puertoScheduler;
-    t_config* config;
-    char*    ipKernelMemory;
-    char*    puertoKernelMemory;
-    char*    ipMemory;
-    char*    puertoMemory;
-    char*    logLevel;
-} t_cpu;
-
-// ── NUEVO ──────────────────────────────────────────
-typedef struct {
-    t_cpu* cpu;
-    int    socket;
-    char*  modulo;   // "Kernel Scheduler", "Kernel Memory", etc.
-} t_hilo_conexion_args;
-// ───────────────────────────────────────────────────
-
-t_cpu* inicializarCpu(int argc, char* argv[]);
-int    crearConexion(char* ip, char* puerto, t_log* logger);
-
-// Reemplaza comunicarse_con_conexion — ahora cada módulo
-// tiene su propio hilo de escucha
-void* hilo_escuchar_scheduler   (void* arg);
-void* hilo_escuchar_kernel_memory(void* arg);
-void* hilo_escuchar_memory      (void* arg);
-
-typedef struct {
-    InstOperacion op;
-    char* val1;
-    char* val2;
-
-}Intruction;
-
-
 typedef struct {
     char *pid_kernel;
     int pc;
@@ -117,6 +79,34 @@ typedef struct{
     pthread_mutex_t mutex_interrupcion;
 }t_cpu;
 
+// ── NUEVO ──────────────────────────────────────────
+typedef struct {
+    t_cpu* cpu;
+    int    socket;
+    char*  modulo;   // "Kernel Scheduler", "Kernel Memory", etc.
+} t_hilo_conexion_args;
+// ───────────────────────────────────────────────────
+
+t_cpu* inicializarCpu(int argc, char* argv[]);
+int    crearConexion(char* ip, char* puerto, t_log* logger, char * modulo);
+
+// Reemplaza comunicarse_con_conexion — ahora cada módulo
+// tiene su propio hilo de escucha
+void* hilo_escuchar_scheduler   (void* arg);
+void* hilo_escuchar_kernel_memory(void* arg);
+void* hilo_escuchar_memory      (void* arg);
+
+typedef struct {
+    InstOperacion op;
+    char* val1;
+    char* val2;
+
+}Intruction;
+
+
+
+
+
 
 
 typedef void (*instr_handler)(t_cpu*, Intruction*);
@@ -146,7 +136,6 @@ Intruction fetch(t_cpu* cpu);
 
 
 t_cpu *  inicializarCpu(int argc, char* argv[]);
-int crearConexion(char *ip, char* puerto,t_log* logger);
 void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code InstOperacion);
 
 

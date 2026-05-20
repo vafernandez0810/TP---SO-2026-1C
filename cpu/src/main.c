@@ -8,9 +8,9 @@
 int main(int argc, char* argv[]) {
     
      t_cpu* cpu = inicializarCpu(argc, argv);
-
-    // ── Hilo 1: Kernel Scheduler ──────────────────────────────
-    int socketScheduler = crearConexion(cpu->ipScheduler, cpu->puertoScheduler, cpu->logger);
+    pthread_t  hilo_instrucciones;
+    // ── Hilo 1: Ker nel Scheduler ──────────────────────────────
+    int socketScheduler = crearConexion(cpu->ipScheduler, cpu->puertoScheduler, cpu->logger , "CPU");
 
     pthread_t hilo_scheduler;
 
@@ -24,12 +24,12 @@ int main(int argc, char* argv[]) {
             log_error(cpu->logger, "Error al crear hilo del Kernel Scheduler");
             free(args_ks);
         } else {
-            log_debug(cpu->logger, "Hilo Kernel Scheduler lanzado");
+            log_debug(cpu->logger,"Hilo Kernel Scheduler lanzado");
         }
     }
 
     // ── Hilo 2: Kernel Memory ─────────────────────────────────
-    int socketKernelMemory = crearConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, cpu->logger);
+    int socketKernelMemory = crearConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, cpu->logger, "Kernel_Memory");
 
     pthread_t hilo_km;
 
@@ -48,7 +48,7 @@ int main(int argc, char* argv[]) {
     }
 
     // ── Hilo 3: Memory ───────────────────────────────────────
-    int socketMemory = crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger);
+    int socketMemory = crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger , "Memory");
 
     pthread_t hilo_memory;
 
@@ -78,7 +78,7 @@ int main(int argc, char* argv[]) {
 
 
     //fetch
-    int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpuInit);
+    int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpu);
 
 
     //hilo de interrupcion
