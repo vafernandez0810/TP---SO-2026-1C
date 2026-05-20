@@ -64,13 +64,13 @@ void op_mov_in(t_cpu* cpu, Intruction* instruccion){
 
 }
 void op_mov_out(t_cpu* cpu, Intruction* instruccion){
-
+    cpu->contexto->reg->pc;
 }
 void op_mutex_create(t_cpu* cpu, Intruction* instruccion){
-
+    cpu->contexto->reg->pc;
 }
 void op_mutex_lock(t_cpu* cpu, Intruction* instruccion){
-
+    cpu->contexto->reg->pc;
 }
 void op_mutex_unlock(t_cpu* cpu, Intruction* instruccion){
 

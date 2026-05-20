@@ -42,7 +42,6 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     strcat(buffer, "_log.log");
     cpu->logger = log_create(buffer, "[CPU]", 1, logLevelFromString(cpu->logLevel));
     log_debug(cpu->logger, "CPU INICIANDO...");
-
     return cpu;
 }
 
@@ -59,6 +58,158 @@ int crearConexion(char* ip, char* puerto, t_log* logger, char * modulo)
     return socket;
 }
 
+void decode_execute(t_cpu* cpu , Intruction *inst){
+    instr_handler funcion = tabla[inst->op];
+    if(funcion != NULL){
+        funcion(cpu, inst);
+    }
+}
+void actualizarContexto(t_cpu* cpu){
+
+}
+void notifcarInterrupcion(t_cpu*  cpu){
+    
+}
+void verificarInterrupciones( t_cpu* cpu){
+    if(cpu->interrupcion == 0) return;
+
+    if(strcmp(cpu->pid_kernel, cpu->pid_interrumpido) != 0){
+        cpu->pid_interrumpido =0;
+        return;
+    }
+    //guardar contexto en memoria
+    actualizarContexto(cpu);
+    //avisar al scheduler
+    notifcarInterrupcion(cpu);
+    //limiear estado
+    cpu->pid_interrumpido =0;
+
+}
+
+void *hiloAtenderInstruccion(void* arg){
+    t_cpu *cpu = (t_cpu*) arg;
+    while(1){
+        verificarInterrupciones(cpu)
+        Intruction inst = fetch(cpu);
+        decode_execute(cpu ,&inst);
+    }
+
+    return NULL;
+}
+
+void *hiloAtenderInterrupcion(void* arg){
+    t_cpu *cpu = (t_cpu*) arg;
+    while (1)
+    {
+        // falta definir como se envian las interrupciones 
+        t_list *respuesta = recibir_paquete(cpu->socket_scheduler);
+        if(respuesta == NULL) break; 
+        int  codOp = *(int *) list_get(respuesta, 0);
+        //agregar enum de interrupciones
+        if(codOp = INTERRUPCION){
+            char * pid = *(int *) list_get(respuesta, 1);
+            cpu->interrupcion = 1;
+            cpu->pid_interrumpido = strdup(pid);
+        }
+    }
+    list_destroy_and_destroy_elements(respuesta, free);
+
+
+}
+
+
+Intruction fetch(t_cpu* cpu){
+    t_paquete *paquete  = crear_paquete(PC_CPU);
+    agregar_a_paquete(paquete, cpu->contexto->reg->pc, sizeof(int)); // el PC esta en veremos de como lo mando 
+    enviar_paquete(paquete, cpu->socket_kernel_memory);
+
+    t_list *respuesta = recibir_paquete(cpu->socket_kernel_memory);
+    
+    Intruction instr;
+
+    instr.op = *(int*)list_get(respuesta,0);
+    instr.val1 = (int* )list_get(respuesta,1);
+    instr.val2 =(int* )list_get(respuesta,2);
+    
+    list_destroy_and_destroy_elements(respuesta, free);
+    return instr;
+}
+
+
+void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp){
+
+
+    t_paquete* paquete = crear_paquete(codOp);
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
+    log_info(cpu->logger, "HNDSHAKE enviado");
+
+    while(1)
+    {
+        log_info(cpu->logger, "Esperando Respuesta...");
+
+        t_list* respuesta = recibir_paquete(socket);
+
+        if (respuesta == NULL) {
+            log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
+            break;
+        }
+
+        int codOp = *(int*)list_get(respuesta,0);
+
+        switch(codOp)
+        {
+            case MS_REQUEST:
+            {
+                log_info(cpu->logger, "[MS] Respuesta de Memory recibida");
+                // TODO: procesar la respuesta
+                list_destroy_and_destroy_elements(respuesta, free);
+                break;
+            }
+            case CPU_KM_REQUEST:
+            {
+                // Kernel Memory nos responde una operación de memoria
+                log_info(cpu->logger, "[KM] Respuesta de Kernel Memory recibida");
+                // TODO: procesar la respuesta
+                list_destroy_and_destroy_elements(respuesta, free);
+                break;
+            }
+            
+            case SCHEDULER_PID:
+                log_info(cpu->logger, "%s Recibi un PID", modulo);
+                char* pid = list_get(respuesta,1);
+                log_info(cpu->logger, "PID:%s ", pid);
+                cpu->pid_kernel = strdup(pid);
+                break;
+
+            case MEMORY_CONTEXT:
+                log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
+                char* context = list_get(respuesta,1);
+                break;
+
+
+            case PEDIDO_DESCONEXION:
+
+                log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
+                return;
+
+            default:
+                log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp); 
+                return;   
+
+        }
+
+        list_destroy_and_destroy_elements(respuesta, free);
+
+    }
+
+
+    liberar_conexion(socket);
+};
+
+
+
+/*
 // ─────────────────────────────────────────────────────────────
 // Hilo 1 — Kernel Scheduler
 // Handshake: CPU_KS_HANDSHAKE
@@ -129,7 +280,7 @@ void* hilo_escuchar_scheduler(void* arg)
     free(args);
     liberar_conexion(socket);
     return NULL;
-}
+}*/
 
 // ─────────────────────────────────────────────────────────────
 // Hilo 2 — Kernel Memory
@@ -137,6 +288,7 @@ void* hilo_escuchar_scheduler(void* arg)
 // Recibe:    CPU_KM_REQUEST (respuestas de memoria)
 // Termina:   PEDIDO_DESCONEXION
 // ─────────────────────────────────────────────────────────────
+/*
 void* hilo_escuchar_kernel_memory(void* arg)
 {
     t_hilo_conexion_args* args  = (t_hilo_conexion_args*) arg;
@@ -190,7 +342,7 @@ void* hilo_escuchar_kernel_memory(void* arg)
     free(args);
     liberar_conexion(socket);
     return NULL;
-}
+}*/
 
 // ─────────────────────────────────────────────────────────────
 // Hilo 3 — Memory (Memory Stick)
@@ -198,6 +350,7 @@ void* hilo_escuchar_kernel_memory(void* arg)
 // Recibe:    MS_REQUEST (respuestas del memory stick)
 // Termina:   PEDIDO_DESCONEXION
 // ─────────────────────────────────────────────────────────────
+/*
 void* hilo_escuchar_memory(void* arg)
 {
     t_hilo_conexion_args* args  = (t_hilo_conexion_args*) arg;
@@ -250,43 +403,4 @@ void* hilo_escuchar_memory(void* arg)
     free(args);
     liberar_conexion(socket);
     return NULL;
-}
-
-void decode_execute(t_cpu* cpu , Intruction *inst){
-    instr_handler funcion = tabla[inst->op];
-    if(funcion != NULL){
-        funcion(cpu, inst);
-    }
-}
-
-
-void *hiloAtenderInstruccion(void* arg){
-    t_cpu *cpu = (t_cpu*) arg;
-    while(1){
-
-        Intruction inst = fetch(cpu);
-        decode_execute(cpu ,&inst);
-    }
-
-    return NULL;
-}
-
-
-
-
-Intruction fetch(t_cpu* cpu){
-    t_paquete *paquete  = crear_paquete(PC_CPU);
-    agregar_a_paquete(paquete, cpu->contexto->reg->pc, sizeof(int)); // el PC esta en veremos de como lo mando 
-    enviar_paquete(paquete, cpu->socket_kernel_memory);
-
-    t_list *respuesta = recibir_paquete(cpu->socket_kernel_memory);
-    
-    Intruction instr;
-
-    instr.op = *(int*)list_get(respuesta,0);
-    instr.val1 = (int* )list_get(respuesta,1);
-    instr.val2 =(int* )list_get(respuesta,2);
-    
-    list_destroy_and_destroy_elements(respuesta, free);
-    return instr;
-}
+}*/
