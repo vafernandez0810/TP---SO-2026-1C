@@ -9,7 +9,7 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
     km->log_level      = config_get_string_value(km->config, "LOG_LEVEL");
     km->puerto_escucha = config_get_string_value(km->config, "PUERTO_ESCUCHA");
     km->logger         = log_create("kernel_memory.log", "KERNEL_MEMORY", true, logLevelFromString(km->log_level));
-
+    
 
     return km;
 }
@@ -116,12 +116,20 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
             case KS_REQUEST:
                 log_info(km->logger, "KS_REQUEST recibido");
                 break;
+            case KS_CREAR_PROCESO:
+                manejar_crear_proceso(km, socket_cliente, paquete);
+                log_info(km->logger, "KS_CREAR_PROCESO recibido");
+                break;
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
     }
+}
+
+void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    
 }
 
 void atender_swap(t_kernel_memory* km, int socket_cliente){
