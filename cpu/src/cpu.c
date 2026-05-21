@@ -19,7 +19,7 @@ instr_handler tabla[TOTAL_ENUM] ={
     [STDOUT]= op_stdout,
     [STDIN] = op_stdin,
     [INIT_PROC]= op_init_proc,
-    [EXIT]= op_exit,
+    [EXIT]= op_exit
 };
 
 
@@ -45,15 +45,21 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     return cpu;
 }
 
-int crearConexion(char* ip, char* puerto, t_log* logger, char * modulo)
+int crearConexion(char* ip, char* puerto, t_log* logger, char * modulo, op_code codOpR)
 {
     int socket = crear_conexion(ip, puerto);
-
     if (socket == -1) {
 
             log_debug(logger, "No se pudo conectar al modulo %s", modulo );
-
+            return -1;
     }
+    //envio del HANDSHAKE
+    t_paquete* paquete = crear_paquete(codOpR);
+    agregar_a_paquete(paquete, paquete,  sizeof(int));
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
+
+    
 
     return socket;
 }
@@ -73,7 +79,7 @@ void notifcarInterrupcion(t_cpu*  cpu){
 void verificarInterrupciones( t_cpu* cpu){
     if(cpu->interrupcion == 0) return;
 
-    if(strcmp(cpu->pid_kernel, cpu->pid_interrumpido) != 0){
+    if(strcmp(cpu->pid_proceso, cpu->pid_interrumpido) != 0){
         cpu->pid_interrumpido =0;
         return;
     }
@@ -89,7 +95,7 @@ void verificarInterrupciones( t_cpu* cpu){
 void *hiloAtenderInstruccion(void* arg){
     t_cpu *cpu = (t_cpu*) arg;
     while(1){
-        verificarInterrupciones(cpu)
+        verificarInterrupciones(cpu);
         Intruction inst = fetch(cpu);
         decode_execute(cpu ,&inst);
     }
@@ -111,15 +117,16 @@ void *hiloAtenderInterrupcion(void* arg){
             cpu->interrupcion = 1;
             cpu->pid_interrumpido = strdup(pid);
         }
+        list_destroy_and_destroy_elements(respuesta, free);
+
     }
-    list_destroy_and_destroy_elements(respuesta, free);
 
 
 }
 
 
 Intruction fetch(t_cpu* cpu){
-    t_paquete *paquete  = crear_paquete(PC_CPU);
+    t_paquete *paquete  = crear_paquete(cpu->contexto->reg->pc);
     agregar_a_paquete(paquete, cpu->contexto->reg->pc, sizeof(int)); // el PC esta en veremos de como lo mando 
     enviar_paquete(paquete, cpu->socket_kernel_memory);
 
@@ -136,12 +143,12 @@ Intruction fetch(t_cpu* cpu){
 }
 
 
-void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp){
+void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char* modulo, op_code codOpR){
+    
 
-
-    t_paquete* paquete = crear_paquete(codOp);
-    enviar_paquete(paquete, socket);
-    eliminar_paquete(paquete);
+    //Envio del paquete con el dato 
+    enviar_paquete(paqueteOP, socket);
+    eliminar_paquete(paqueteOP);
     log_info(cpu->logger, "HNDSHAKE enviado");
 
     while(1)
@@ -160,28 +167,26 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp
         switch(codOp)
         {
             case MS_REQUEST:
-            {
+            
                 log_info(cpu->logger, "[MS] Respuesta de Memory recibida");
                 // TODO: procesar la respuesta
                 list_destroy_and_destroy_elements(respuesta, free);
                 break;
-            }
+            
             case CPU_KM_REQUEST:
-            {
+            
                 // Kernel Memory nos responde una operación de memoria
                 log_info(cpu->logger, "[KM] Respuesta de Kernel Memory recibida");
                 // TODO: procesar la respuesta
                 list_destroy_and_destroy_elements(respuesta, free);
                 break;
-            }
             
             case SCHEDULER_PID:
                 log_info(cpu->logger, "%s Recibi un PID", modulo);
                 char* pid = list_get(respuesta,1);
                 log_info(cpu->logger, "PID:%s ", pid);
-                cpu->pid_kernel = strdup(pid);
+                cpu->pid_proceso = strdup(pid);
                 break;
-
             case MEMORY_CONTEXT:
                 log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
                 char* context = list_get(respuesta,1);

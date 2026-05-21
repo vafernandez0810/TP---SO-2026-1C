@@ -61,7 +61,7 @@ typedef struct{
     int socket_interrupt;
 
     // ---------------- PROCESO EN EJECUCIÓN ----------------
-    char *pid_kernel;
+    char *pid_proceso;
 
     // ---------------- CONTEXTO ----------------
     Contexto *contexto;
@@ -88,7 +88,7 @@ typedef struct {
 // ───────────────────────────────────────────────────
 
 t_cpu* inicializarCpu(int argc, char* argv[]);
-int    crearConexion(char* ip, char* puerto, t_log* logger, char * modulo);
+int    crearConexion(char* ip, char* puerto, t_log* logger, char * modulo, op_code InstOperacion);
 
 // Reemplaza comunicarse_con_conexion — ahora cada módulo
 // tiene su propio hilo de escucha
@@ -102,11 +102,6 @@ typedef struct {
     char* val2;
 
 }Intruction;
-
-
-
-
-
 
 
 typedef void (*instr_handler)(t_cpu*, Intruction*);
@@ -135,11 +130,11 @@ extern instr_handler tabla[TOTAL_ENUM];
 Intruction fetch(t_cpu* cpu);
 
 
-t_cpu *  inicializarCpu(int argc, char* argv[]);
-void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code InstOperacion);
+void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paquete , char* modulo, op_code InstOperacion);
 
 
 void *hiloAtenderInstruccion(void* arg);
+void *hiloAtenderInterrupcion(void* arg);
 
 void decode_execute(t_cpu* cpu , Intruction *inst);
 #endif

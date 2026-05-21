@@ -12,23 +12,31 @@ int main(int argc, char* argv[]) {
     pthread_t interrupciones;
 
     // ──  Kernel Scheduler ──────────────────────────────
-    cpu->socket_scheduler= crearConexion(cpu->ipScheduler, cpu->puertoScheduler, cpu->logger , "CPU");
+    cpu->socket_scheduler= crearConexion(cpu->ipScheduler, cpu->puertoScheduler, cpu->logger , "CPU",CPU_KS_HANDSHAKE);
     if(cpu->socket_scheduler != -1){
         log_debug(cpu->logger,"Hilo Kernel Scheduler lanzado");
-        comunicarse_con_conexion(cpu, cpu->socket_scheduler,"kernel scheduler", CPU_KS_HANDSHAKE );
+        t_paquete * paquete = crear_paquete(CPU_KS_HANDSHAKE);
+
+        comunicarse_con_conexion(cpu, cpu->socket_scheduler,paquete,"kernel scheduler", CPU_KS_HANDSHAKE );
     }
     // ── Kernel Memory ─────────────────────────────────
-    cpu->socket_kernel_memory= crearConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, cpu->logger, "Kernel_Memory");
+    cpu->socket_kernel_memory= crearConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, cpu->logger, "Kernel_Memory", CPU_KM_HANDSHAKE);
     if(cpu->socket_kernel_memory != -1){
         log_debug(cpu->logger,"Kernel Memory conectado");
-        comunicarse_con_conexion(cpu, cpu->socket_kernel_memory,"kernel Memory", CPU_KS_HANDSHAKE );
+        t_paquete * paquete = crear_paquete(CPU_KM_REQUEST);
+        // agregar_a_paquete(paquete, cpu->pid_proceso, strlen(cpu->pid_proceso)+1);
+                agregar_a_paquete(paquete, "0", strlen("0")+1);
+
+        comunicarse_con_conexion(cpu, cpu->socket_kernel_memory, paquete,"kernel Memory", CPU_KM_HANDSHAKE );
 
     }
     // ── Memory ───────────────────────────────────────
-    cpu->socket_memory= crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger , "Memory");
+    cpu->socket_memory= crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger , "Memory",CPU_KS_HANDSHAKE);
     if(cpu->socket_memory != -1){
         log_debug(cpu->logger,"Memory conectado");
-        comunicarse_con_conexion(cpu, cpu->socket_memory,"Memory", CPU_KS_HANDSHAKE );
+        t_paquete * paquete = crear_paquete(CPU_KS_HANDSHAKE);
+
+        comunicarse_con_conexion(cpu, cpu->socket_memory,paquete,"Memory", CPU_KS_HANDSHAKE );
 
     }
 
@@ -102,7 +110,7 @@ int main(int argc, char* argv[]) {
 
 
     //hilo de interrupcion
-     int t_error_interrupcion = pthread_create(&interrupcion_hilo, NULL, hiloAtenderInterrupcion, cpu);
+     int t_error_interrupcion = pthread_create(&interrupciones, NULL, hiloAtenderInterrupcion, cpu);
 
 
     log_info(cpu->logger, "CPU finalizada");

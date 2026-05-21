@@ -96,7 +96,7 @@ void op_mutex_lock(t_cpu* cpu, Intruction* instruccion){
 // ─────────────────────────────────────────────────────────────────────────────
 void op_mutex_unlock(t_cpu* cpu, Intruction* instruccion) {
     log_info(cpu->logger, "[MUTEX_UNLOCK] PID=%s mutex=%s",
-             cpu->pid_kernel, instruccion->val1);
+             cpu->pid_proceso, instruccion->val1);
 
     t_paquete* paquete = crear_paquete(MUTEX_UNLOCK);
     agregar_a_paquete(paquete, instruccion->val1, strlen(instruccion->val1) + 1);
@@ -116,7 +116,7 @@ void op_mem_alloc(t_cpu* cpu, Intruction* instruccion) {
     uint32_t id_segmento = resolver_registro(reg, instruccion->val1);
     uint32_t tamanio     = resolver_registro(reg, instruccion->val2);
 
-    log_info(cpu->logger, "[MEM_ALLOC] PID=%s id_seg=%u tamanio=%u",cpu->pid_kernel, id_segmento, tamanio);
+    log_info(cpu->logger, "[MEM_ALLOC] PID=%s id_seg=%u tamanio=%u",cpu->pid_proceso, id_segmento, tamanio);
 
     t_paquete* paquete = crear_paquete(MEM_ALLOC);
     agregar_a_paquete(paquete, &id_segmento, sizeof(uint32_t));
@@ -135,7 +135,7 @@ void op_mem_free(t_cpu* cpu, Intruction* instruccion) {
 
     uint32_t id_segmento = resolver_registro(reg, instruccion->val1);
 
-    log_info(cpu->logger, "[MEM_FREE] PID=%s id_seg=%u",cpu->pid_kernel, id_segmento);
+    log_info(cpu->logger, "[MEM_FREE] PID=%s id_seg=%u",cpu->pid_proceso, id_segmento);
 
     t_paquete* paquete = crear_paquete(MEM_FREE);
     agregar_a_paquete(paquete, &id_segmento, sizeof(uint32_t));
@@ -153,7 +153,7 @@ void op_sleep(t_cpu* cpu, Intruction* instruccion) {
 
     uint32_t tiempo = resolver_registro(reg, instruccion->val1);
 
-    log_info(cpu->logger, "[SLEEP] PID=%s tiempo=%u ms",cpu->pid_kernel, tiempo);
+    log_info(cpu->logger, "[SLEEP] PID=%s tiempo=%u ms",cpu->pid_proceso, tiempo);
 
     t_paquete* paquete = crear_paquete(SLEEP);
     agregar_a_paquete(paquete, &tiempo, sizeof(uint32_t));
@@ -173,7 +173,7 @@ void op_stdout(t_cpu* cpu, Intruction* instruccion) {
     uint32_t dir_logica = resolver_registro(reg, instruccion->val1);
     uint32_t tamanio    = resolver_registro(reg, instruccion->val2);
 
-    log_info(cpu->logger, "[STDOUT] PID=%s dir=0x%X tamanio=%u",cpu->pid_kernel, dir_logica, tamanio);
+    log_info(cpu->logger, "[STDOUT] PID=%s dir=0x%X tamanio=%u",cpu->pid_proceso, dir_logica, tamanio);
 
     t_paquete* paquete = crear_paquete(STDOUT);
     agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
@@ -194,7 +194,7 @@ void op_stdin(t_cpu* cpu, Intruction* instruccion) {
     uint32_t dir_logica = resolver_registro(reg, instruccion->val1);
     uint32_t tamanio    = resolver_registro(reg, instruccion->val2);
 
-    log_info(cpu->logger, "[STDIN] PID=%s dir=0x%X tamanio=%u",cpu->pid_kernel, dir_logica, tamanio);
+    log_info(cpu->logger, "[STDIN] PID=%s dir=0x%X tamanio=%u",cpu->pid_proceso, dir_logica, tamanio);
 
     t_paquete* paquete = crear_paquete(STDIN);
     agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
@@ -213,7 +213,7 @@ void op_init_proc(t_cpu* cpu, Intruction* instruccion) {
     // val2 es prioridad como string literal numérico, no un registro
     uint32_t prioridad = (uint32_t)atoi(instruccion->val2);
 
-    log_info(cpu->logger, "[INIT_PROC] PID=%s archivo=%s prioridad=%u",cpu->pid_kernel, instruccion->val1, prioridad);
+    log_info(cpu->logger, "[INIT_PROC] PID=%s archivo=%s prioridad=%u",cpu->pid_proceso, instruccion->val1, prioridad);
 
     t_paquete* paquete = crear_paquete(INIT_PROC);
     agregar_a_paquete(paquete, instruccion->val1, strlen(instruccion->val1) + 1);
@@ -230,11 +230,11 @@ void op_init_proc(t_cpu* cpu, Intruction* instruccion) {
 void op_exit(t_cpu* cpu, Intruction* instruccion) {
     (void)instruccion;
 
-    log_info(cpu->logger, "[EXIT] PID=%s finalizando", cpu->pid_kernel);
+    log_info(cpu->logger, "[EXIT] PID=%s finalizando", cpu->pid_proceso);
 
     t_paquete* paquete = crear_paquete(EXIT);
     // Mandamos el PID para que el Scheduler sepa qué proceso terminó
-    agregar_a_paquete(paquete, cpu->pid_kernel, strlen(cpu->pid_kernel) + 1);
+    agregar_a_paquete(paquete, cpu->pid_proceso, strlen(cpu->pid_proceso) + 1);
     enviar_paquete(paquete, cpu->socket_scheduler);
     eliminar_paquete(paquete);
 
