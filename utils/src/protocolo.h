@@ -9,6 +9,7 @@ typedef enum
     // I/O -> KERNEL SCHEDULER
     IO_HANDSHAKE,
     IO_REQUEST,
+    IO_DONE,
 
     // CPU -> KERNEL SCHEDULER
     CPU_KS_HANDSHAKE,
