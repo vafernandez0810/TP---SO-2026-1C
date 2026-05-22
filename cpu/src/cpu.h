@@ -24,18 +24,20 @@ typedef enum{
     EXIT,
     TOTAL_ENUM
 }InstOperacion;
-typedef struct {
-    char *pid_kernel;
-    int pc;
-    uint8_t AX, BX ,CX ,DX;
-    uint32_t EAX,EBX, ECX,EDX,SI,DI;
-}Registros;
 
 
-typedef struct{
-    Registros *reg;
-    void* tabla_segmentos;
-}Contexto;
+// typedef struct {
+//     char *pid_kernel;
+//     int pc;
+//     uint8_t AX, BX ,CX ,DX;
+//     uint32_t EAX,EBX, ECX,EDX,SI,DI;
+// }Registros;
+
+
+// typedef struct{
+//     Registros *reg;
+//     void* tabla_segmentos;
+// }Contexto;
 
 typedef struct{
     // ---------------- LOG & CONFIG ----------------
@@ -61,10 +63,10 @@ typedef struct{
     int socket_interrupt;
 
     // ---------------- PROCESO EN EJECUCIÓN ----------------
-    char *pid_proceso;
+    int *pid_proceso;
 
     // ---------------- CONTEXTO ----------------
-    Contexto *contexto;
+    t_contexto *intruccion;
 
     // ---------------- CONTROL CPU ----------------
     int ejecutando;      // 1 = ejecutando, 0 = detenido
@@ -130,7 +132,7 @@ extern instr_handler tabla[TOTAL_ENUM];
 Intruction fetch(t_cpu* cpu);
 
 
-void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paquete , char* modulo, op_code InstOperacion);
+void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paquete , char* modulo);
 
 
 void *hiloAtenderInstruccion(void* arg);

@@ -1,56 +1,56 @@
 #include "cpu.h"
 
 uint8_t * getRegistro (t_cpu* cpu, char* registro){
-    if(strcmp(registro, "AX") == 0) return &cpu->contexto->reg->AX;
-    if(strcmp(registro, "BX") == 0) return &cpu->contexto->reg->BX;
-    if(strcmp(registro, "CX") == 0) return &cpu->contexto->reg->CX;
-    if(strcmp(registro, "DX") == 0) return &cpu->contexto->reg->DX;
+    if(strcmp(registro, "AX") == 0) return &cpu->intruccion->ax;
+    if(strcmp(registro, "BX") == 0) return &cpu->intruccion->bx;
+    if(strcmp(registro, "CX") == 0) return &cpu->intruccion->cx;
+    if(strcmp(registro, "DX") == 0) return &cpu->intruccion->dx;
 }
 
 uint32_t * getRegistroExtendidos  (t_cpu* cpu, char* registro){
-    if(strcmp(registro, "EAX") == 0) return &cpu->contexto->reg->EAX;
-    if(strcmp(registro, "EBX") == 0) return &cpu->contexto->reg->EBX;
-    if(strcmp(registro, "ECX") == 0) return &cpu->contexto->reg->ECX;
-    if(strcmp(registro, "EDX") == 0) return &cpu->contexto->reg->EDX;
-    if(strcmp(registro, "EDX") == 0) return &cpu->contexto->reg->SI;
-    if(strcmp(registro, "EDX") == 0) return &cpu->contexto->reg->DI;
+    if(strcmp(registro, "EAX") == 0) return &cpu->intruccion->eax;
+    if(strcmp(registro, "EBX") == 0) return &cpu->intruccion->ebx;
+    if(strcmp(registro, "ECX") == 0) return &cpu->intruccion->ecx;
+    if(strcmp(registro, "EDX") == 0) return &cpu->intruccion->edx;
+    if(strcmp(registro, "EDX") == 0) return &cpu->intruccion->si;
+    if(strcmp(registro, "EDX") == 0) return &cpu->intruccion->di;
 
 
 }
 // ─────────────────────────────────────────────────────────────────────────────
 // HELPER — resuelve el valor de un registro por nombre
 // ─────────────────────────────────────────────────────────────────────────────
-static uint32_t resolver_registro(Registros* reg, const char* nombre) {
-    if (strcmp(nombre, "AX")  == 0) return (uint32_t)reg->AX;
-    if (strcmp(nombre, "BX")  == 0) return (uint32_t)reg->BX;
-    if (strcmp(nombre, "CX")  == 0) return (uint32_t)reg->CX;
-    if (strcmp(nombre, "DX")  == 0) return (uint32_t)reg->DX;
-    if (strcmp(nombre, "EAX") == 0) return reg->EAX;
-    if (strcmp(nombre, "EBX") == 0) return reg->EBX;
-    if (strcmp(nombre, "ECX") == 0) return reg->ECX;
-    if (strcmp(nombre, "EDX") == 0) return reg->EDX;
-    if (strcmp(nombre, "SI")  == 0) return reg->SI;
-    if (strcmp(nombre, "DI")  == 0) return reg->DI;
+static uint32_t resolver_registro(t_contexto* reg, const char* nombre) {
+    if (strcmp(nombre, "AX")  == 0) return (uint32_t)reg->ax;
+    if (strcmp(nombre, "BX")  == 0) return (uint32_t)reg->bx;
+    if (strcmp(nombre, "CX")  == 0) return (uint32_t)reg->cx;
+    if (strcmp(nombre, "DX")  == 0) return (uint32_t)reg->dx;
+    if (strcmp(nombre, "EAX") == 0) return reg->eax;
+    if (strcmp(nombre, "EBX") == 0) return reg->ebx;
+    if (strcmp(nombre, "ECX") == 0) return reg->ecx;
+    if (strcmp(nombre, "EDX") == 0) return reg->edx;
+    if (strcmp(nombre, "SI")  == 0) return reg->si;
+    if (strcmp(nombre, "DI")  == 0) return reg->di;
     return 0;
 }
 
 
 void op_noop(t_cpu* cpu, Intruction* instruccion){
-    cpu->contexto->reg->pc;
+    cpu->intruccion->pc;
 }
 
 
 void op_set(t_cpu* cpu, Intruction* instruccion){
     uint8_t * registro = getRegistro(cpu, instruccion->val1);
     *registro = instruccion->val2;
-    cpu->contexto->reg->pc++;
+    cpu->intruccion->pc++;
 
 }
 void op_sum(t_cpu* cpu, Intruction* instruccion){
     uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
     uint8_t * valor2 = getRegistro(cpu, instruccion->val2);
     *valor1 = *valor1 + *valor2;
-    cpu->contexto->reg->pc++;
+    cpu->intruccion->pc++;
 
 }
 void up_sub(t_cpu* cpu, Intruction* instruccion){
@@ -58,34 +58,34 @@ void up_sub(t_cpu* cpu, Intruction* instruccion){
     uint8_t * valor2 = getRegistro(cpu, instruccion->val2);
     *valor1 = *valor1 - *valor2;
 
-    cpu->contexto->reg->pc++;
+    cpu->intruccion->pc++;
 
 }
 void op_jnz(t_cpu* cpu, Intruction* instruccion){
     uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
     if(instruccion->val2  != 0 ){
-        cpu->contexto->reg->pc = instruccion->val2;
+        cpu->intruccion->pc = instruccion->val2;
     }
 
-    cpu->contexto->reg->pc++;
+    cpu->intruccion->pc++;
 
 }
 void op_copy_memory(t_cpu* cpu, Intruction* instruccion){
-    cpu->contexto->reg->pc;
+    cpu->intruccion->pc;
 
 }
 void op_mov_in(t_cpu* cpu, Intruction* instruccion){
-    cpu->contexto->reg->pc;
+    cpu->intruccion->pc;
 
 }
 void op_mov_out(t_cpu* cpu, Intruction* instruccion){
-    cpu->contexto->reg->pc;
+    cpu->intruccion->pc;
 }
 void op_mutex_create(t_cpu* cpu, Intruction* instruccion){
-    cpu->contexto->reg->pc;
+    cpu->intruccion->pc;
 }
 void op_mutex_lock(t_cpu* cpu, Intruction* instruccion){
-    cpu->contexto->reg->pc;
+    cpu->intruccion->pc;
 }
 
 
@@ -111,7 +111,7 @@ void op_mutex_unlock(t_cpu* cpu, Intruction* instruccion) {
 // → Manda al Scheduler: opcode + id_segmento + tamaño. No bloquea. --> Ver despues como vamos a manejar la seg memoria
 // ─────────────────────────────────────────────────────────────────────────────
 void op_mem_alloc(t_cpu* cpu, Intruction* instruccion) {
-    Registros* reg = cpu->contexto->reg;
+    t_contexto* reg = cpu->intruccion;
 
     uint32_t id_segmento = resolver_registro(reg, instruccion->val1);
     uint32_t tamanio     = resolver_registro(reg, instruccion->val2);
@@ -131,7 +131,7 @@ void op_mem_alloc(t_cpu* cpu, Intruction* instruccion) {
 // → Manda al Scheduler: opcode + id_segmento. No bloquea.  --> Ver despues como vamos a manejar la seg memoria
 // ─────────────────────────────────────────────────────────────────────────────
 void op_mem_free(t_cpu* cpu, Intruction* instruccion) {
-    Registros* reg = cpu->contexto->reg;
+    t_contexto* reg = cpu->intruccion;
 
     uint32_t id_segmento = resolver_registro(reg, instruccion->val1);
 
@@ -149,7 +149,7 @@ void op_mem_free(t_cpu* cpu, Intruction* instruccion) {
 // → Manda al Scheduler: opcode + tiempo. No bloquea.
 // ─────────────────────────────────────────────────────────────────────────────
 void op_sleep(t_cpu* cpu, Intruction* instruccion) {
-    Registros* reg = cpu->contexto->reg;
+    t_contexto* reg = cpu->intruccion;
 
     uint32_t tiempo = resolver_registro(reg, instruccion->val1);
 
@@ -168,7 +168,7 @@ void op_sleep(t_cpu* cpu, Intruction* instruccion) {
 // → Manda al Scheduler: opcode + dir_logica + tamanio. No bloquea.
 // ─────────────────────────────────────────────────────────────────────────────
 void op_stdout(t_cpu* cpu, Intruction* instruccion) {
-    Registros* reg = cpu->contexto->reg;
+    t_contexto* reg = cpu->intruccion;
 
     uint32_t dir_logica = resolver_registro(reg, instruccion->val1);
     uint32_t tamanio    = resolver_registro(reg, instruccion->val2);
@@ -189,7 +189,7 @@ void op_stdout(t_cpu* cpu, Intruction* instruccion) {
 // → Manda al Scheduler: opcode + dir_logica + tamanio. No bloquea. --> ver despues como vamos a manejar la memoria logica
 // ─────────────────────────────────────────────────────────────────────────────
 void op_stdin(t_cpu* cpu, Intruction* instruccion) {
-    Registros* reg = cpu->contexto->reg;
+    t_contexto* reg = cpu->intruccion;
 
     uint32_t dir_logica = resolver_registro(reg, instruccion->val1);
     uint32_t tamanio    = resolver_registro(reg, instruccion->val2);

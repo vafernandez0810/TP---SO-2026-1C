@@ -21,7 +21,27 @@ instr_handler tabla[TOTAL_ENUM] ={
     [INIT_PROC]= op_init_proc,
     [EXIT]= op_exit
 };
-
+InstOperacion parsear_operacion(char* str) {
+    if (strcmp(str, "NOOP")         == 0) return NOOP;
+    if (strcmp(str, "SET")          == 0) return SET;
+    if (strcmp(str, "SUM")          == 0) return SUM;
+    if (strcmp(str, "SUB")          == 0) return SUB;
+    if (strcmp(str, "JNZ")          == 0) return JNZ;
+    if (strcmp(str, "COPY_MEM")     == 0) return COPY_MEM;
+    if (strcmp(str, "MOV_IN")       == 0) return MOV_IN;
+    if (strcmp(str, "MOV_OUT")      == 0) return MOV_OUT;
+    if (strcmp(str, "MUTEX_CREATE") == 0) return MUTEX_CREATE;
+    if (strcmp(str, "MUTEX_LOCK")   == 0) return MUTEX_LOCK;
+    if (strcmp(str, "MUTEX_UNLOCK") == 0) return MUTEX_UNLOCK;
+    if (strcmp(str, "MEM_ALLOC")    == 0) return MEM_ALLOC;
+    if (strcmp(str, "MEM_FREE")     == 0) return MEM_FREE;
+    if (strcmp(str, "SLEEP")        == 0) return SLEEP;
+    if (strcmp(str, "STDOUT")       == 0) return STDOUT;
+    if (strcmp(str, "STDIN")        == 0) return STDIN;
+    if (strcmp(str, "INIT_PROC")    == 0) return INIT_PROC;
+    if (strcmp(str, "EXIT")         == 0) return EXIT;
+    return TOTAL_ENUM; // desconocido
+}
 
 
 t_cpu* inicializarCpu(int argc, char* argv[])
@@ -69,7 +89,7 @@ void decode_execute(t_cpu* cpu , Intruction *inst){
     if(funcion != NULL){
         funcion(cpu, inst);
         
-        log_info(cpu->logger, "## PID: <PID> - Ejecutando: <INSTRUCCION> - <PARAMETROS>", cpu->contexto->reg->pc);
+        log_info(cpu->logger, "## PID: <PID> - Ejecutando: <INSTRUCCION> - <PARAMETROS>", cpu->intruccion->pc);
 
     }
 }
@@ -134,27 +154,45 @@ void *hiloAtenderInterrupcion(void* arg){
 
 Intruction fetch(t_cpu* cpu){
     //aca tengo que agregar el enum delc contexto
-    log_info(cpu->logger, "## PID: <PID> - %d - Program Counter: %d",cpu->pid_proceso ,cpu->contexto->reg->pc);
 
-    t_paquete *paquete  = crear_paquete(PEDIR_INSTRUCCION);
-    agregar_a_paquete(paquete, &(cpu->contexto->reg->pc), sizeof(int)); // el PC esta en veremos de como lo mando 
+    t_paquete *paquete  = crear_paquete(KM_FETCH_INSTRUCTION);
+    agregar_a_paquete(paquete, &(cpu->pid_proceso), sizeof(int));
+    agregar_a_paquete(paquete, &(cpu->intruccion->pc), sizeof(int)); // el PC esta en veremos de como lo mando 
+    
     enviar_paquete(paquete, cpu->socket_kernel_memory);
     log_info(cpu->logger, "Program counter enviado ");
 
     t_list *respuesta = recibir_paquete(cpu->socket_kernel_memory);
     
     Intruction instr;
+    int codOp = *(int*)list_get(respuesta,0);
 
-    instr.op = *(int*)list_get(respuesta,0);
-    instr.val1 = (int* )list_get(respuesta,1);
-    instr.val2 =(int* )list_get(respuesta,2);
+    
+
+    switch(codOp){
+        case KM_RESPONSE_INTRUCTION:
+            char * stream = list_get(respuesta,1);
+            char ** splitStrem = string_split(stream, " ");
+            log_info(cpu->logger, "## PID: <PID> - %d - Program Counter: %d",stream ,cpu->intruccion->pc);
+
+            instr.op =  parsear_operacion(splitStrem[0]);
+            instr.val1 = strdup( splitStrem[1]);
+            instr.val2 =strdup( splitStrem[2]);
+            for (int i = 0; splitStrem[i] != NULL; i++) free(splitStrem[i]);
+            free(splitStrem);
+            
+            break;
+        default:
+
+        break;
+    }
     
     list_destroy_and_destroy_elements(respuesta, free);
     return instr;
 }
 
 
-void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char* modulo, op_code codOpR){
+void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char* modulo){
 
     //Envio del paquete con el dato 
     enviar_paquete(paqueteOP, socket);
@@ -196,23 +234,19 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char*
                 log_info(cpu->logger, "PID:%s ", pid);
                 cpu->pid_proceso = strdup(pid);
                 break;
-            case MEMORY_CONTEXT:
+            case KM_GET_CONTEXTO:
                 log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
-                char* val = list_get(respuesta,1);
-                cpu->contexto = malloc(sizeof(Contexto));
+                t_contexto * contextoInicial = deserializar_contexto(list_get(respuesta,1));
+                cpu->intruccion = contextoInicial;
+                log_info(cpu->logger, "%s Contexto Inicial Cargado", modulo);
 
-                // 3. Reservar memoria para los registros (solo si 'reg' es un puntero)
-                cpu->contexto->reg = malloc(sizeof(Registros));
-                cpu->contexto->reg->pc =1;
-                log_info(cpu->logger, "Recibi una respuesta %s ", val);
-
-                // char* context = list_get(respuesta,1);
                 break;
 
 
             case PEDIDO_DESCONEXION:
 
                 log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
+
                 return;
 
             default:
