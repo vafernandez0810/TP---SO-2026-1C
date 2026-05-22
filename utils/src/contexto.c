@@ -3,18 +3,18 @@
 #include <stdlib.h>
 #include <string.h>
 
-t_contexto_cpu* crear_contexto_cpu() {
-    t_contexto_cpu* contexto = malloc(sizeof(t_contexto_cpu));
+t_contexto* crear_contexto() {
+    t_contexto* contexto = malloc(sizeof(t_contexto));
     if (contexto == NULL) return NULL;
 
-    memset(contexto, 0, sizeof(t_contexto_cpu)); 
+    memset(contexto, 0, sizeof(t_contexto)); 
     return contexto;
 }
 
-t_buffer* serializar_contexto(t_contexto_cpu* contexto){
+t_buffer* serializar_contexto(t_contexto* contexto){
     t_buffer* buffer = malloc(sizeof(t_buffer));
     //implementar carga de buffer con los campos del contexto
-    //La carga debe ser en el mismo orden que la estructura t_contexto_cpu
+    //La carga debe ser en el mismo orden que la estructura t_contexto
     //debe respetar el tamanio de cada campo en bytes dentro del buffer
     buffer -> size = TAMANIO_CONTEXTO_SERIALIZADO;
     buffer -> stream = malloc(TAMANIO_CONTEXTO_SERIALIZADO);
@@ -50,10 +50,10 @@ void liberar_buffer_contexto(t_buffer* buffer){
     free(buffer);
 }
 
-t_contexto_cpu* deserializar_contexto(void* stream){
-    t_contexto_cpu* contexto = malloc(sizeof(t_contexto_cpu));
+t_contexto* deserializar_contexto(void* stream){
+    t_contexto* contexto = malloc(sizeof(t_contexto));
     //implementar carga de contexto con los campos del buffer
-    //La carga debe ser en el mismo orden que la estructura t_contexto_cpu
+    //La carga debe ser en el mismo orden que la estructura t_contexto
     //debe respetar el tamanio de cada campo en bytes dentro del buffer
     int offset = 0;
     memcpy(&contexto->pc,  stream + offset, sizeof(uint32_t));

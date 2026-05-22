@@ -18,14 +18,14 @@ typedef struct {
     uint32_t edx;
     uint32_t si;
     uint32_t di;
-} t_contexto_cpu;
+} t_contexto;
 
 //crea el contexto con todos los registros en 0
-t_contexto_cpu* crear_contexto_cpu(void);
+t_contexto* crear_contexto(void);
 
-t_buffer* serializar_contexto(t_contexto_cpu* contexto);
+t_buffer* serializar_contexto(t_contexto* contexto);
 
-t_contexto_cpu* deserializar_contexto(void* stream);
+t_contexto* deserializar_contexto(void* stream);
 
 void liberar_buffer_contexto(t_buffer* buffer);
 #endif
