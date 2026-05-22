@@ -21,6 +21,7 @@ typedef enum
     KS_HANDSHAKE,
     KS_REQUEST,
     KS_CREAR_PROCESO, // Pedido de creacion de Contexto de ejecucion 
+    KM_FREE_SPACE_QUERY,
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,

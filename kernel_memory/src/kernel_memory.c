@@ -156,16 +156,32 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
             case KS_REQUEST:
                 log_info(km->logger, "KS_REQUEST recibido");
                 break;
+
             case KS_CREAR_PROCESO:
                 log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
+
+            case KM_FREE_SPACE_QUERY:
+                log_info(km->logger, "KM_FREE_SPACE_QUERY recibido");
+                manejar_free_space_query(km, socket_cliente, paquete);
+                break;
+
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
     }
+}
+
+void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    /* mock: retorna un valor fijo de espacio libre */
+    uint32_t espacio_libre = 999999;
+    t_paquete *resp = crear_paquete(KM_RESPONSE_FREE_SPACE);
+    agregar_a_paquete(resp, &espacio_libre, sizeof(uint32_t));
+    enviar_paquete(resp, socket_cliente);
+    eliminar_paquete(resp);
 }
 
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
@@ -299,6 +315,7 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 log_info(km->logger, "KM_WRITE_MEM recibido");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
+
             default:
                 log_info(km->logger, "CPU opcode desconocido: %d", codOp);
                 break;
@@ -423,3 +440,5 @@ void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete)
     enviar_paquete(respuesta, socket_cliente);
     eliminar_paquete(respuesta);
 }
+
+
