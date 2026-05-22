@@ -107,6 +107,7 @@ int crearConexion(char *ip, char *puerto, t_log *logger, char *modulo, op_code c
     t_paquete *paquete = crear_paquete(codOpR);
     agregar_a_paquete(paquete, paquete, sizeof(int));
     enviar_paquete(paquete, socket);
+    // log_info(cpu->logger, "HNDSHAKE enviado");
     eliminar_paquete(paquete);
 
     return socket;
@@ -186,6 +187,7 @@ void *hiloAtenderInterrupcion(void *arg)
 Intruction fetch(t_cpu *cpu)
 {
     // aca tengo que agregar el enum delc contexto
+    log_info(cpu->logger, "Fetch ");
 
     t_paquete *paquete = crear_paquete(KM_FETCH_INSTRUCTION);
     agregar_a_paquete(paquete, &(cpu->pid_proceso), sizeof(int));
@@ -274,7 +276,7 @@ void *hilo_conectar_scheduler(void *arg)
     }
     log_debug(cpu->logger, "Hilo Kernel Scheduler lanzado");
 
-    t_paquete *paquete = crear_paquete(CPU_KS_HANDSHAKE);
+    t_paquete *paquete = crear_paquete(CPU_REQUEST);
 
     // Envio del paquete con el dato
     enviar_paquete(paquete, cpu->socket_scheduler);
@@ -283,7 +285,7 @@ void *hilo_conectar_scheduler(void *arg)
     while (1)
     {
 
-        log_info(cpu->logger, "Esperando Respuesta...");
+        log_info(cpu->logger, "Hilo_conectar_scheduler Esperando Respuesta...");
 
         t_list *respuesta = recibir_paquete(cpu->socket_scheduler);
 
@@ -300,7 +302,8 @@ void *hilo_conectar_scheduler(void *arg)
 
         case SCHEDULER_PID:
             log_info(cpu->logger, "Recibi un PID");
-            char *pid = list_get(respuesta, 1);
+            // char *pid = list_get(respuesta, 1);
+            char * pid = "0";
             log_info(cpu->logger, "PID:%s ", pid);
             cpu->pid_proceso = strdup(pid);
             break;
@@ -339,19 +342,21 @@ void *hilo_conectar_Kernel_memory(void *arg)
         log_error(cpu->logger, "No pude conectarme al Kernel memory");
         return NULL;
     }
+    log_info(cpu->logger, "Kernel memory Lanzado ");
+
     int pid = 0;
     t_paquete *paquete = crear_paquete(KM_GET_CONTEXTO);
     // agregar_a_paquete(paquete, cpu->pid_proceso, strlen(cpu->pid_proceso)+1);
     agregar_a_paquete(paquete, &pid, sizeof(int));
-
     // Envio del paquete con el dato
     enviar_paquete(paquete, cpu->socket_kernel_memory);
-    eliminar_paquete(paquete);
-    log_info(cpu->logger, "HNDSHAKE enviado");
+    log_info(cpu->logger, "Kernel memory envio un paquete ");
 
-    log_info(cpu->logger, "Esperando Respuesta...");
+    eliminar_paquete(paquete);
+
     while (1)
     {
+    log_info(cpu->logger, "Esperando Respuesta...");
 
         t_list *respuesta = recibir_paquete(cpu->socket_kernel_memory);
 
@@ -392,24 +397,24 @@ void *hilo_conectar_memory(void *arg)
 {
     t_cpu *cpu = (t_cpu *)arg;
 
-    cpu->socket_memory = crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger, "Memory", CPU_KS_HANDSHAKE);
+    cpu->socket_memory = crearConexion(cpu->ipMemory, cpu->puertoMemory, cpu->logger, "Memory", CPU_MS_HANDSHAKE);
     if (cpu->socket_memory == -1)
     {
         log_error(cpu->logger, "No pude conectarme al Memory");
         return NULL;
     }
-    t_paquete *paquete = crear_paquete(CPU_KS_HANDSHAKE);
+    // t_paquete *paquete = crear_paquete(CPU_KS_HANDSHAKE);
 
-    // Envio del paquete con el dato
-    enviar_paquete(paquete, cpu->socket_memory);
-    eliminar_paquete(paquete);
+    // // Envio del paquete con el dato
+    // enviar_paquete(paquete, cpu->socket_memory);
+    // eliminar_paquete(paquete);
     log_info(cpu->logger, "HNDSHAKE enviado");
     while (1)
     {
 
         log_info(cpu->logger, "Esperando Respuesta...");
 
-        t_list *respuesta = recibir_paquete(socket);
+        t_list *respuesta = recibir_paquete(cpu->socket_memory);
 
         if (respuesta == NULL)
         {
@@ -442,70 +447,70 @@ void *hilo_conectar_memory(void *arg)
     liberar_conexion(cpu->socket_memory);
 }
 
-void comunicarse_con_conexion(t_cpu *cpu, int socket, t_paquete *paqueteOP, char *modulo)
-{
+// void comunicarse_con_conexion(t_cpu *cpu, int socket, t_paquete *paqueteOP, char *modulo)
+// {
 
-    // Envio del paquete con el dato
-    enviar_paquete(paqueteOP, socket);
-    eliminar_paquete(paqueteOP);
-    log_info(cpu->logger, "HNDSHAKE enviado");
+//     // Envio del paquete con el dato
+//     enviar_paquete(paqueteOP, socket);
+//     eliminar_paquete(paqueteOP);
+//     log_info(cpu->logger, "HNDSHAKE enviado");
 
-    log_info(cpu->logger, "Esperando Respuesta...");
+//     log_info(cpu->logger, "Esperando Respuesta...");
 
-    t_list *respuesta = recibir_paquete(socket);
+//     t_list *respuesta = recibir_paquete(socket);
 
-    if (respuesta == NULL)
-    {
-        log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
-        return;
-    }
+//     if (respuesta == NULL)
+//     {
+//         log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
+//         return;
+//     }
 
-    int codOp = *(int *)list_get(respuesta, 0);
+//     int codOp = *(int *)list_get(respuesta, 0);
 
-    switch (codOp)
-    {
-    case MS_REQUEST:
+//     switch (codOp)
+//     {
+//     case MS_REQUEST:
 
-        log_info(cpu->logger, "[MS] Respuesta de Memory recibida");
-        // TODO: procesar la respuesta
-        list_destroy_and_destroy_elements(respuesta, free);
-        break;
+//         log_info(cpu->logger, "[MS] Respuesta de Memory recibida");
+//         // TODO: procesar la respuesta
+//         list_destroy_and_destroy_elements(respuesta, free);
+//         break;
 
-    case CPU_KM_REQUEST:
+//     case CPU_KM_REQUEST:
 
-        // Kernel Memory nos responde una operación de memoria
-        log_info(cpu->logger, "[KM] Respuesta de Kernel Memory recibida");
-        // TODO: procesar la respuesta
-        list_destroy_and_destroy_elements(respuesta, free);
-        break;
+//         // Kernel Memory nos responde una operación de memoria
+//         log_info(cpu->logger, "[KM] Respuesta de Kernel Memory recibida");
+//         // TODO: procesar la respuesta
+//         list_destroy_and_destroy_elements(respuesta, free);
+//         break;
 
-    case SCHEDULER_PID:
-        log_info(cpu->logger, "%s Recibi un PID", modulo);
-        char *pid = list_get(respuesta, 1);
-        log_info(cpu->logger, "PID:%s ", pid);
-        cpu->pid_proceso = strdup(pid);
-        break;
-    case KM_RESPONSE_CONTEXTO:
-        log_info(cpu->logger, "Recibi el contexto de %s", modulo);
-        t_contexto *contextoInicial = deserializar_contexto(list_get(respuesta, 1));
-        cpu->intruccion = contextoInicial;
-        log_info(cpu->logger, "Contexto Inicial Cargado %s ", modulo);
+//     case SCHEDULER_PID:
+//         log_info(cpu->logger, "%s Recibi un PID", modulo);
+//         char *pid = list_get(respuesta, 1);
+//         log_info(cpu->logger, "PID:%s ", pid);
+//         cpu->pid_proceso = strdup(pid);
+//         break;
+//     case KM_RESPONSE_CONTEXTO:
+//         log_info(cpu->logger, "Recibi el contexto de %s", modulo);
+//         t_contexto *contextoInicial = deserializar_contexto(list_get(respuesta, 1));
+//         cpu->intruccion = contextoInicial;
+//         log_info(cpu->logger, "Contexto Inicial Cargado %s ", modulo);
 
-        break;
+//         break;
 
-    case PEDIDO_DESCONEXION:
+//     case PEDIDO_DESCONEXION:
 
-        log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
+//         log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
 
-        return;
+//         return;
 
-    default:
-        log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp);
-        return;
-    }
+//     default:
+//         log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp);
+//         return;
+//     }
 
-    list_destroy_and_destroy_elements(respuesta, free);
-};
+//     list_destroy_and_destroy_elements(respuesta, free);
+// };
 
 void atenderScheduler()
 {
