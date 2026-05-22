@@ -2,9 +2,25 @@
 #define KERNEL_SCHEDULER_H_
 
 #include <unistd.h> 
-#include "utils.h"  
+#include "utils.h"
+#include <semaphore.h>  
 
+//***RECURSOS COMPARTIDOS**
 
+extern int pid_contador;
+extern pthread_mutex_t pidContador;
+
+extern t_list* cola_new;
+extern pthread_mutex_t colaNew;
+
+extern t_list* cola_ready;
+extern pthread_mutex_t colaReady;
+
+extern sem_t sem_procesos_en_new;
+
+extern pthread_mutex_t comunicacionMemory;
+
+// ***ESTRUCTURAS***
 typedef struct {
     t_log*    logger;         
     t_config* config;             
@@ -12,7 +28,8 @@ typedef struct {
     char*     puerto_escucha; 
     char*     ip_kernel_memory;
     char*     puerto_kernel_memory; 
-    int       socket;  
+    int       socket;
+    int       socket_kernel_memory;  
 } t_kernel_scheduler;
 
 typedef struct {
@@ -20,6 +37,44 @@ typedef struct {
     t_kernel_scheduler* ks;
 } t_atender_cliente_args;
 
+typedef struct{
+    int id;
+    int socket;
+    int idCPU;
+    int estado;
+    char* pid;
+} t_io;
+
+typedef enum {
+    ESTADO_NEW,
+    ESTADO_READY,
+    ESTADO_EXEC,
+    ESTADO_BLOCK,
+    ESTADO_SUSP_READY,
+    ESTADO_SUSP_BLOCK,
+    ESTADO_EXIT
+} t_estado;
+typedef struct {
+    int pid;        
+    t_estado estado;               
+    
+    // --- Planificación ---
+    int prioridad;            
+    int prioridad_dinamica;    
+    
+    // --- Ejecución ---
+    int socket_cpu;                
+    
+    // --- Instrucciones ---
+    char* path_script;
+    // --- Bloqueos e IO ---
+    char* recurso_esperado;        
+    int tiempo_ingreso_block;     
+} t_pcb;
+
+
+
+//***FUNCIONES***
 t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[]);
 void verificar_kernel_scheduler (t_kernel_scheduler* ks);
 void enviar_conexion(t_kernel_scheduler* ks);
@@ -28,5 +83,8 @@ void atender_conexiones(t_kernel_scheduler* ks);
 void* hilo_atender_cliente(void* arg);
 void atender_io(t_atender_cliente_args* args); 
 void atender_cpu(t_atender_cliente_args* args);
+t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script);
+void iniciar_hilos_planificadores(t_kernel_scheduler* ks);
+
 
 #endif
