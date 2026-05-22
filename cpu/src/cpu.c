@@ -68,6 +68,9 @@ void decode_execute(t_cpu* cpu , Intruction *inst){
     instr_handler funcion = tabla[inst->op];
     if(funcion != NULL){
         funcion(cpu, inst);
+        
+        log_info(cpu->logger, "## PID: <PID> - Ejecutando: <INSTRUCCION> - <PARAMETROS>", cpu->contexto->reg->pc);
+
     }
 }
 void actualizarContexto(t_cpu* cpu){
@@ -109,6 +112,10 @@ void *hiloAtenderInterrupcion(void* arg){
     {
         // falta definir como se envian las interrupciones 
         t_list *respuesta = recibir_paquete(cpu->socket_scheduler);
+        
+        log_info(cpu->logger, "## Interrupción recibida");
+
+
         if(respuesta == NULL) break; 
         int  codOp = *(int *) list_get(respuesta, 0);
         //agregar enum de interrupciones
@@ -126,9 +133,13 @@ void *hiloAtenderInterrupcion(void* arg){
 
 
 Intruction fetch(t_cpu* cpu){
-    t_paquete *paquete  = crear_paquete(cpu->contexto->reg->pc);
-    agregar_a_paquete(paquete, cpu->contexto->reg->pc, sizeof(int)); // el PC esta en veremos de como lo mando 
+    //aca tengo que agregar el enum delc contexto
+    log_info(cpu->logger, "## PID: <PID> - %d - Program Counter: %d",cpu->pid_proceso ,cpu->contexto->reg->pc);
+
+    t_paquete *paquete  = crear_paquete(PEDIR_INSTRUCCION);
+    agregar_a_paquete(paquete, &(cpu->contexto->reg->pc), sizeof(int)); // el PC esta en veremos de como lo mando 
     enviar_paquete(paquete, cpu->socket_kernel_memory);
+    log_info(cpu->logger, "Program counter enviado ");
 
     t_list *respuesta = recibir_paquete(cpu->socket_kernel_memory);
     
@@ -144,22 +155,20 @@ Intruction fetch(t_cpu* cpu){
 
 
 void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char* modulo, op_code codOpR){
-    
 
     //Envio del paquete con el dato 
     enviar_paquete(paqueteOP, socket);
     eliminar_paquete(paqueteOP);
     log_info(cpu->logger, "HNDSHAKE enviado");
 
-    while(1)
-    {
+ 
         log_info(cpu->logger, "Esperando Respuesta...");
 
         t_list* respuesta = recibir_paquete(socket);
 
         if (respuesta == NULL) {
             log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
-            break;
+            return;
         }
 
         int codOp = *(int*)list_get(respuesta,0);
@@ -189,7 +198,15 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char*
                 break;
             case MEMORY_CONTEXT:
                 log_info(cpu->logger, "%s Recibi el contexto de ", modulo);
-                char* context = list_get(respuesta,1);
+                char* val = list_get(respuesta,1);
+                cpu->contexto = malloc(sizeof(Contexto));
+
+                // 3. Reservar memoria para los registros (solo si 'reg' es un puntero)
+                cpu->contexto->reg = malloc(sizeof(Registros));
+                cpu->contexto->reg->pc =1;
+                log_info(cpu->logger, "Recibi una respuesta %s ", val);
+
+                // char* context = list_get(respuesta,1);
                 break;
 
 
@@ -205,14 +222,16 @@ void comunicarse_con_conexion(t_cpu* cpu,int socket,t_paquete *paqueteOP , char*
         }
 
         list_destroy_and_destroy_elements(respuesta, free);
-
-    }
-
-
-    liberar_conexion(socket);
 };
 
 
+
+void atenderScheduler(){
+
+}
+void atenderKernelMemory(){
+
+}
 
 /*
 // ─────────────────────────────────────────────────────────────

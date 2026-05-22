@@ -6,10 +6,10 @@
 
 
 int main(int argc, char* argv[]) {
-    
+        // ── 1. Conexiones (secuencial) ────────────────────
+
      t_cpu* cpu = inicializarCpu(argc, argv);
-    pthread_t  hilo_instrucciones;
-    pthread_t interrupciones;
+  
 
     // ──  Kernel Scheduler ──────────────────────────────
     cpu->socket_scheduler= crearConexion(cpu->ipScheduler, cpu->puertoScheduler, cpu->logger , "CPU",CPU_KS_HANDSHAKE);
@@ -39,6 +39,31 @@ int main(int argc, char* argv[]) {
         comunicarse_con_conexion(cpu, cpu->socket_memory,paquete,"Memory", CPU_KS_HANDSHAKE );
 
     }
+
+
+
+    
+    // ── 4. Lanzar hilos ───────────────────────────────
+
+    pthread_t  hilo_instrucciones;
+    pthread_t interrupciones;
+    //fetch
+    int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpu);
+
+
+    //hilo de interrupcion
+     int t_error_interrupcion = pthread_create(&interrupciones, NULL, hiloAtenderInterrupcion, cpu);
+
+
+    log_info(cpu->logger, "CPU finalizada");
+
+    // el main se queda acá hasta que ambos hilos terminen
+    pthread_join(hilo_instrucciones, NULL);
+    pthread_join(interrupciones,     NULL);
+
+
+    return 0;
+}
 
 
 /*
@@ -102,20 +127,3 @@ int main(int argc, char* argv[]) {
     pthread_join(hilo_scheduler, NULL);  // bloquea hasta que el Scheduler
                                          // mande PEDIDO_DESCONEXION
  */
-    
-
-
-    //fetch
-    int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpu);
-
-
-    //hilo de interrupcion
-     int t_error_interrupcion = pthread_create(&interrupciones, NULL, hiloAtenderInterrupcion, cpu);
-
-
-    log_info(cpu->logger, "CPU finalizada");
-
-    
-
-    return 0;
-}
