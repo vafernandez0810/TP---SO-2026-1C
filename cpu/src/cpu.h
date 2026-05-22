@@ -100,7 +100,9 @@ int    crearConexion(char* ip, char* puerto, t_log* logger, char * modulo, op_co
 void* hilo_escuchar_scheduler   (void* arg);
 void* hilo_escuchar_kernel_memory(void* arg);
 void* hilo_escuchar_memory      (void* arg);
-
+void* hilo_conectar_scheduler(void* arg);
+void* hilo_conectar_Kernel_memory(void* arg);
+void* hilo_conectar_memory(void* arg);
 typedef struct {
     InstOperacion op;
     char* val1;
