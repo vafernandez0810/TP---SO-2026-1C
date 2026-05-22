@@ -3,6 +3,7 @@
 
 #include <unistd.h> 
 #include "utils.h"  
+#include "contexto.h"
 typedef enum{
     NOOP,
     SET ,
@@ -81,6 +82,8 @@ typedef struct{
     pthread_mutex_t mutex_interrupcion;
 }t_cpu;
 
+void verificar_cpu(t_cpu* cpu);
+
 // ── NUEVO ──────────────────────────────────────────
 typedef struct {
     t_cpu* cpu;
@@ -105,6 +108,9 @@ typedef struct {
 
 }Intruction;
 
+void iniciarlizarConexionScheduler(t_cpu *cpu);
+void iniciarlizarConexionesKernelMemory(t_cpu *cpu);
+void iniciarlizarConexionesMemory(t_cpu *cpu);
 
 typedef void (*instr_handler)(t_cpu*, Intruction*);
 
