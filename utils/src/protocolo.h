@@ -15,11 +15,12 @@ typedef enum
     CPU_REQUEST,
     SCHEDULER_PID,
     INTERRUPCION,
+    INIT_PROC, // Syscall Iniciar nuevo proceso
 
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
     KS_REQUEST,
-    KS_CREAR_PROCESO,
+    KS_CREAR_PROCESO, // Pedido de creacion de Contexto de ejecucion 
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,
@@ -45,6 +46,9 @@ typedef enum
 
     PEDIDO_DESCONEXION,
     CPU_MS_HANDSHAKE,
+
+    // KERNEL MEMORY -> KERNEL SCHEDULER
+    KM_CONTEXT_OK
 } op_code;
 
 #endif 
