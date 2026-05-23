@@ -20,6 +20,12 @@ extern sem_t sem_procesos_en_new;
 
 extern pthread_mutex_t comunicacionMemory;
 
+extern t_list* lista_cpu;
+extern pthread_mutex_t mutex_lista_cpu;
+extern sem_t sem_cpu_libre;
+
+extern sem_t sem_procesos_en_ready;
+
 // ***ESTRUCTURAS***
 typedef struct {
     t_log*    logger;         
@@ -72,6 +78,12 @@ typedef struct {
     int tiempo_ingreso_block;     
 } t_pcb;
 
+typedef struct {
+    int id_cpu;             
+    int socket;             
+    t_pcb* pcb_actual;   
+} t_cpu;
+
 
 
 //***FUNCIONES***
@@ -85,6 +97,8 @@ void atender_io(t_atender_cliente_args* args);
 void atender_cpu(t_atender_cliente_args* args);
 t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script);
 void iniciar_hilos_planificadores(t_kernel_scheduler* ks);
+t_cpu* registrar_nueva_cpu(int socket, int id);
+void* planificador_corto_plazo(void* arg);
 
 
 #endif

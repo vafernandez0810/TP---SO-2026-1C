@@ -158,6 +158,8 @@ void atender_cpu(t_atender_cliente_args* args)
     int socket_cliente = args->socket;
     t_kernel_scheduler* ks = args->ks;
 
+    t_cpu* nuevo_cpu = NULL;
+
     while(1)
     {
         t_list* paquete = recibir_paquete(socket_cliente);
@@ -172,11 +174,21 @@ void atender_cpu(t_atender_cliente_args* args)
 
         switch(codOp)
         {
-            case CPU_REQUEST:
+            case CPU_ID:
             {
-                log_info(ks->logger, "CPU Se conecto correctamente");
-                list_destroy_and_destroy_elements(paquete, free); // No se si se limpia acá o desp
-                free(args);
+                int id_recibido = *(int*)list_get(paquete, 1);
+
+                nuevo_cpu = registrar_nueva_cpu(ks->socket, id_recibido);
+
+                // 2. La metemos en la lista global para que el planificador la vea
+                pthread_mutex_lock(&mutex_lista_cpu);
+                list_add(lista_cpu, nuevo_cpu);
+                pthread_mutex_unlock(&mutex_lista_cpu);
+
+                // 3. Avisamos que hay una CPU nueva y libre
+                sem_post(&sem_cpu_libre);
+
+                log_info(ks->logger, "CPU %d registrada y lista para trabajar", nuevo_cpu->id_cpu);
                 break;
             }
 
@@ -307,7 +319,7 @@ void* planificador_largo_plazo(void* arg)
 }
 
 // Inicia los hilos para los planificadores
-void iniciar_hilos_planificadores(t_kernel_scheduler* ks)fd
+void iniciar_hilos_planificadores(t_kernel_scheduler* ks)
 {
     // --- Planificador de Largo Plazo ---
     pthread_t hilo_plp;
@@ -324,4 +336,80 @@ void iniciar_hilos_planificadores(t_kernel_scheduler* ks)fd
     // --- Planificador de Mediano Plazo ---
 
     // --- Planificador de Corto Plazo ---
+
+    pthread_t hilo_pcp;
+    int status_pcp = pthread_create(&hilo_pcp, NULL, planificador_corto_plazo, (void*) ks);
+    
+    if (status_pcp != 0) {
+        log_error(ks->logger, "Fallo al crear el hilo del Planificador de Corto Plazo");
+        exit(EXIT_FAILURE); 
+    }
+    
+    pthread_detach(hilo_pcp);
+    log_info(ks->logger, "Planificador de Corto Plazo en ejecución");
+}
+
+// Crea un struct para identificar a las cpu
+t_cpu* registrar_nueva_cpu(int socket, int id)
+{
+    t_cpu* nueva_cpu = malloc(sizeof(t_cpu));
+    nueva_cpu->id_cpu = id;
+    nueva_cpu->socket = socket;
+    nueva_cpu->pcb_actual = NULL; 
+
+    return nueva_cpu;
+}
+
+// Planificador a corto plazo
+void* planificador_corto_plazo(void* arg)
+{
+    t_kernel_scheduler* ks = (t_kernel_scheduler*) arg;
+
+    while(1)
+    {
+        // 1. Bloqueo doble: Esperamos un proceso listo Y una CPU libre
+        // El orden acá es indistinto, pero se quedará dormido hasta que ambos tengan saldo > 0
+        sem_wait(&sem_procesos_en_ready);
+        sem_wait(&sem_cpu_libre);
+
+        // 2. Extraemos el primer PCB de la cola de READY (Garantiza FIFO)
+        pthread_mutex_lock(&colaReady);
+        t_pcb* pcb_a_ejecutar = list_remove(cola_ready, 0); // Posición 0 es el más antiguo
+        pthread_mutex_unlock(&colaReady);
+
+        // 3. Buscamos cuál es la CPU que está libre dentro de la lista global
+        pthread_mutex_lock(&mutex_lista_cpu);
+        t_cpu* cpu_elegida = NULL;
+
+        for (int i = 0; i < list_size(lista_cpu); i++) {
+            t_cpu* cpu_aux = list_get(lista_cpu, i);
+            if (cpu_aux->pcb_actual == NULL) { // Encontramos la cancha libre
+                cpu_elegida = cpu_aux;
+                break;
+            }
+        }
+
+
+        // 4. Asignamos el proceso a la estructura de la CPU elegida
+        if (cpu_elegida != NULL) {
+            cpu_elegida->pcb_actual = pcb_a_ejecutar;
+            pcb_a_ejecutar->estado = ESTADO_EXEC;
+            pcb_a_ejecutar->socket_cpu = cpu_elegida->socket;
+        }
+        pthread_mutex_unlock(&mutex_lista_cpu);
+
+
+        log_info(ks->logger, "## (%d) Pasa del estado READY al estado EXEC en CPU %d", 
+                pcb_a_ejecutar->pid, cpu_elegida->id_cpu);
+
+
+        t_paquete* paquete_dispatch = crear_paquete(EXEC_PROCESS); 
+        
+        int pid_a_enviar = pcb_a_ejecutar->pid;
+        agregar_a_paquete(paquete_dispatch, &pid_a_enviar, sizeof(int));
+        enviar_paquete(paquete_dispatch, cpu_elegida->socket);
+        eliminar_paquete(paquete_dispatch);
+    }
+
+    return NULL;
 }

@@ -12,10 +12,11 @@ typedef enum
 
     // CPU -> KERNEL SCHEDULER
     CPU_KS_HANDSHAKE,
-    CPU_REQUEST,
+    CPU_ID,
     SCHEDULER_PID,
     INTERRUPCION,
     INIT_PROC, // Syscall Iniciar nuevo proceso
+    EXEC_PROCESS,
 
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
@@ -49,7 +50,10 @@ typedef enum
     CPU_MS_HANDSHAKE,
 
     // KERNEL MEMORY -> KERNEL SCHEDULER
-    KM_CONTEXT_OK
+    KM_CONTEXT_OK,
+
+
+    KM_RESPONSE_FREE_SPACE
 } op_code;
 
 #endif 
