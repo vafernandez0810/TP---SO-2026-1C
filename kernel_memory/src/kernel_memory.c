@@ -220,7 +220,7 @@ void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paqu
 
     log_info(km->logger, "## PID: %d - Proceso Creado",pid);
 
-    t_paquete* respuesta = crear_paquete(KM_OK);
+    t_paquete* respuesta = crear_paquete(KM_CONTEXT_OK);
     enviar_paquete(respuesta, socket_cliente);
     eliminar_paquete(respuesta);
     
