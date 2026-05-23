@@ -32,11 +32,8 @@ void atender_conexiones(t_kernel_scheduler* ks)
 
     while(1)
     {
-        log_info(ks->logger, "Esperando Cliente...");
         int socket_cliente = esperar_cliente(socket_escucha);
-        log_info(ks->logger, "Cliente conectado");
-        
-
+    
         t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
         args->socket = socket_cliente;
         args->ks = ks;
@@ -70,7 +67,7 @@ void* hilo_atender_cliente(void* arg)
         if (paquete == NULL) {
             log_error(ks->logger, "El cliente se desconectó");
             close(socket_cliente);
-            return; 
+            return NULL; 
         }
 
         int codOp = *(int*)list_get(paquete, 0);
@@ -79,14 +76,12 @@ void* hilo_atender_cliente(void* arg)
             {
                 case IO_HANDSHAKE:
                 {
-                    log_info(ks->logger, "El cliente se identifico como I/O");
                     atender_io(args);
                     break;
                 }
 
                 case CPU_KS_HANDSHAKE:
                 {
-                    log_info(ks->logger, "El cliente se identifico como CPU");
                     atender_cpu(args);
                     break;
                 }
@@ -96,14 +91,14 @@ void* hilo_atender_cliente(void* arg)
                     log_info(ks->logger, "Código de Op: %d, no encontrado", codOp);
                     list_destroy_and_destroy_elements(paquete, free);
                     free(args);
-                    return;
+                    return NULL;
 
             }
         
         list_destroy_and_destroy_elements(paquete, free);
     }
     free(args);
-    return;
+    return NULL;
 }
 
 // Lógica que siguen los I/O para comunicarse con el Planificador
@@ -158,6 +153,8 @@ void atender_cpu(t_atender_cliente_args* args)
     int socket_cliente = args->socket;
     t_kernel_scheduler* ks = args->ks;
 
+    t_cpu* nuevo_cpu = NULL;
+
     while(1)
     {
         t_list* paquete = recibir_paquete(socket_cliente);
@@ -172,17 +169,60 @@ void atender_cpu(t_atender_cliente_args* args)
 
         switch(codOp)
         {
-            case CPU_REQUEST:
-            {
-                log_info(ks->logger, "CPU Se conecto correctamente");
+            case CPU_ID:
+            {   
+                int id_recibido = *(int*)list_get(paquete, 1);
+               
+                nuevo_cpu = registrar_nueva_cpu(socket_cliente, id_recibido);
 
-                t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
-                enviar_paquete(respuesta, socket_cliente);
-                log_info(ks->logger, "Solicito que CPU se Desconecte");
-                eliminar_paquete(respuesta);
-                list_destroy_and_destroy_elements(paquete, free);
-                free(args);
-                return;
+                pthread_mutex_lock(&mutex_lista_cpu);
+                list_add(lista_cpu, nuevo_cpu);
+                pthread_mutex_unlock(&mutex_lista_cpu);
+            
+                sem_post(&sem_cpu_libre);
+                
+                log_info(ks->logger, "CPU %d registrada y lista para trabajar", nuevo_cpu->id_cpu);
+                break;
+            }
+
+            case INIT_PROC:
+            {
+                char* path_script = list_get(paquete, 1);
+                int prioridad = *(int*)list_get(paquete, 2);
+
+                crear_proceso_nuevo(path_script, prioridad, ks);
+
+                break;
+            }
+
+            case EXIT_PROCESS:
+            {
+                t_pcb* pcb_terminado = nuevo_cpu->pcb_actual;
+
+                if (pcb_terminado == NULL) {
+                    log_error(ks->logger, "Llegó un EXIT pero la CPU no tenía proceso asignado");
+                    break;
+                }
+
+                pthread_mutex_lock(&mutex_cola_exit);
+                pcb_terminado->estado = ESTADO_EXIT;
+                list_add(cola_exit, pcb_terminado);
+                pthread_mutex_unlock(&mutex_cola_exit);
+
+                
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pcb_terminado->pid);
+
+
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // --- PENDIENTE PARA EL FUTURO ---
+                // Acá es donde le vas a mandar un paquete a Kernel Memory 
+                // para decirle "Che, liberá las estructuras del PID X que ya terminó".
+                // --------------------------------
+                break;
             }
 
             default:
@@ -194,71 +234,220 @@ void atender_cpu(t_atender_cliente_args* args)
             }
         }
         list_destroy_and_destroy_elements(paquete, free);
-        free(args);
     }
+    free(args);
 }
 
 // Se conecta con Kernel Memory y les crea un hilo para comunicarse
 void enviar_conexion(t_kernel_scheduler* ks)
 {
-    pthread_t hilo_kernel_memory;
-    int hkm = pthread_create(&hilo_kernel_memory, NULL, hilo_crear_conexion, (void*)ks);
+    // Creamos la conexión y la guardamos directamente en el contexto global
+    ks->socket_kernel_memory = crear_conexion(ks->ip_kernel_memory, ks->puerto_kernel_memory);
 
-    if(hkm != 0){
-        log_error(ks->logger, "Error al crear el Hilo de kernel Memory");
+    // Verificamos si falló
+    if(ks->socket_kernel_memory == -1){
+        log_error(ks->logger, "Error: No se pudo conectar al Kernel Memory (IP: %s, Puerto: %s)", 
+                  ks->ip_kernel_memory, ks->puerto_kernel_memory);
+                  
+        // Como el Scheduler no puede vivir sin la memoria, acá suele ser 
+        // buena práctica abortar el programa con un exit(EXIT_FAILURE);
         return; 
     }
 
-    pthread_detach(hilo_kernel_memory);
-    log_info(ks->logger, "Hilo de conexión a Kernel Memory lanzado");
+    t_paquete* handshake = crear_paquete(KS_HANDSHAKE);
+    enviar_paquete(handshake ,ks->socket_kernel_memory);
+    eliminar_paquete(handshake);
+
+    log_info(ks->logger, "Conexión establecida con Kernel Memory en el socket %d", ks->socket_kernel_memory);
 }
 
-// Ejecuta la lógica de la comunicación entre Planificador y Kernel Memory
-void* hilo_crear_conexion(void* arg)
+// Crea la estructura de la pcb
+t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script) 
+{    
+    t_pcb* nuevo_pcb = malloc(sizeof(t_pcb));
+    
+    if (nuevo_pcb == NULL) {
+        return NULL; 
+    }
+
+    nuevo_pcb->pid                  = nuevo_pid;
+    nuevo_pcb->estado               = ESTADO_NEW;
+    nuevo_pcb->prioridad            = prioridad_inicial;
+    nuevo_pcb->prioridad_dinamica   = prioridad_inicial; 
+    nuevo_pcb->socket_cpu           = -1; 
+    nuevo_pcb->recurso_esperado     = NULL; 
+    nuevo_pcb->tiempo_ingreso_block = 0;
+    nuevo_pcb->path_script          = path_script;
+
+    return nuevo_pcb;
+}
+
+// Pasa procesos nuevos de New a Ready
+void* planificador_largo_plazo(void* arg)
 {
     t_kernel_scheduler* ks = (t_kernel_scheduler*) arg;
 
-    int socket_kernel_memory = crear_conexion(ks->ip_kernel_memory, ks->puerto_kernel_memory);
-
-    if (socket_kernel_memory == -1) {
-        log_error(ks->logger, "No pude conectarme al Kernel Memory");
-        return NULL;
-    }
-
-    log_info(ks->logger, "Conexion Establecida con Kernel Memory");
-
-    t_paquete* paquete = crear_paquete(KS_HANDSHAKE);
-    enviar_paquete(paquete, socket_kernel_memory);
-    eliminar_paquete(paquete);
-    log_info(ks->logger, "HNDSHAKE enviado");
-
     while(1)
     {
-        t_list* respuesta = recibir_paquete(socket_kernel_memory);
+        sem_wait(&sem_procesos_en_new);
 
-        if (respuesta == NULL) {
-            log_error(ks->logger, "Se perdió la conexión con Kernel Memory");
-            break;
+        pthread_mutex_lock(&mutex_cola_new); 
+        t_pcb* pcb_a_planificar = list_remove(cola_new, 0);
+        pthread_mutex_unlock(&mutex_cola_new);
+
+        pthread_mutex_lock(&mutex_comunicacion_memory);
+
+        t_paquete* paquete = crear_paquete(KS_CREAR_PROCESO); // FALTA: PONERLE OTRO NOMBRE AL CODOP
+
+        int pid = pcb_a_planificar->pid;
+        char* path = pcb_a_planificar->path_script; 
+        agregar_a_paquete(paquete, &pid, sizeof(int)); 
+        agregar_a_paquete(paquete, path, strlen(path) + 1); 
+        enviar_paquete(paquete, ks->socket_kernel_memory);
+        eliminar_paquete(paquete);
+
+        t_list* respuesta = recibir_paquete(ks->socket_kernel_memory);
+        
+        int codOp = *(int*)list_get(respuesta, 0); 
+
+
+        if(codOp != KM_CONTEXT_OK){ 
+            // FALTA: DECIDIR QUE HACE SI NO FUNCA  
         }
 
-        int codOp = *(int*)list_get(respuesta, 0);
+        pthread_mutex_unlock(&mutex_comunicacion_memory);
 
-        switch(codOp)
-        {
-            case PEDIDO_DESCONEXION:
-                log_info(ks->logger, "Kernel Memory me pide desconectarme");
-                list_destroy_and_destroy_elements(respuesta, free);
-                return NULL;
+        pthread_mutex_lock(&mutex_cola_ready);
 
-            default:
-                log_info(ks->logger, "Código %d no reconocido", codOp); 
-                break;   
-        }
-        list_destroy_and_destroy_elements(respuesta, free);
+        pcb_a_planificar->estado = ESTADO_READY;
+        list_add(cola_ready, pcb_a_planificar);
+        pthread_mutex_unlock(&mutex_cola_ready);
+
+        sem_post(&sem_procesos_en_ready);
+
+        log_info(ks->logger, "## (%d) Pasa del estado NEW al estado READY", pcb_a_planificar->pid);
+        
     }
-
-    liberar_conexion(socket_kernel_memory);
+    
     return NULL;
 }
 
+// Inicia los hilos para los planificadores
+void iniciar_hilos_planificadores(t_kernel_scheduler* ks)
+{
+    // --- Planificador de Largo Plazo ---
+    pthread_t hilo_plp;
+    int status_plp = pthread_create(&hilo_plp, NULL, planificador_largo_plazo, (void*) ks);
+    
+    if (status_plp != 0) {
+        log_error(ks->logger, "Fallo al crear el hilo del Planificador de Largo Plazo");
+        exit(EXIT_FAILURE); 
+    }
+    
+    pthread_detach(hilo_plp);
+    log_info(ks->logger, "Planificador de Largo Plazo en ejecución");
 
+    // --- Planificador de Mediano Plazo ---
+
+    // --- Planificador de Corto Plazo ---
+
+    pthread_t hilo_pcp;
+    int status_pcp = pthread_create(&hilo_pcp, NULL, planificador_corto_plazo, (void*) ks);
+    
+    if (status_pcp != 0) {
+        log_error(ks->logger, "Fallo al crear el hilo del Planificador de Corto Plazo");
+        exit(EXIT_FAILURE); 
+    }
+    
+    pthread_detach(hilo_pcp);
+    log_info(ks->logger, "Planificador de Corto Plazo en ejecución");
+}
+
+// Crea un struct para identificar a las cpu
+t_cpu* registrar_nueva_cpu(int socket, int id)
+{
+    t_cpu* nueva_cpu = malloc(sizeof(t_cpu));
+    nueva_cpu->id_cpu = id;
+    nueva_cpu->socket = socket;
+    nueva_cpu->pcb_actual = NULL; 
+
+    return nueva_cpu;
+}
+
+// Planificador a corto plazo
+void* planificador_corto_plazo(void* arg)
+{
+    t_kernel_scheduler* ks = (t_kernel_scheduler*) arg;
+
+    while(1)
+    {
+
+        sem_wait(&sem_procesos_en_ready);
+        sem_wait(&sem_cpu_libre);
+
+        pthread_mutex_lock(&mutex_cola_ready);
+        t_pcb* pcb_a_ejecutar = list_remove(cola_ready, 0);
+        pthread_mutex_unlock(&mutex_cola_ready);
+
+       
+        pthread_mutex_lock(&mutex_lista_cpu);
+        t_cpu* cpu_elegida = NULL;
+
+        for (int i = 0; i < list_size(lista_cpu); i++) {
+            t_cpu* cpu_aux = list_get(lista_cpu, i);
+            if (cpu_aux->pcb_actual == NULL) { 
+                cpu_elegida = cpu_aux;
+                break;
+            }
+        }
+
+        if (cpu_elegida != NULL) {
+            cpu_elegida->pcb_actual = pcb_a_ejecutar;
+            pcb_a_ejecutar->estado = ESTADO_EXEC;
+            pcb_a_ejecutar->socket_cpu = cpu_elegida->socket;
+        }
+
+        pthread_mutex_unlock(&mutex_lista_cpu);
+
+        t_paquete* paquete_dispatch = crear_paquete(EXEC_PROCESS); 
+
+        int pid_a_enviar = pcb_a_ejecutar->pid;
+        agregar_a_paquete(paquete_dispatch, &pid_a_enviar, sizeof(int));
+        enviar_paquete(paquete_dispatch, cpu_elegida->socket);
+        eliminar_paquete(paquete_dispatch);
+
+        log_info(ks->logger, "## (%d) Pasa del estado READY al estado EXEC en CPU %d", pcb_a_ejecutar->pid, cpu_elegida->id_cpu); 
+    }
+
+    return NULL;
+}
+
+void crear_proceso_nuevo(char* path_script, int prioridad, t_kernel_scheduler* ks) 
+{
+    int pid = 0;
+
+    pthread_mutex_lock(&mutex_pid_contador);
+    pid_contador++;
+    pid = pid_contador;
+    pthread_mutex_unlock(&mutex_pid_contador);
+
+    char* path_clonado = string_duplicate(path_script);
+
+    t_pcb* nueva_pcb = crear_pcb(pid, prioridad, path_clonado);
+
+    pthread_mutex_lock(&mutex_cola_new);
+    list_add(cola_new, nueva_pcb);
+    pthread_mutex_unlock(&mutex_cola_new);
+
+    sem_post(&sem_procesos_en_new);
+
+    
+    log_info(ks->logger, "## (%i) Se crea el proceso - Estado: NEW", nueva_pcb->pid);
+}
+
+void iniciar_pid0(t_kernel_scheduler* ks, char* path_inicial) 
+{
+    int prioridad_base = 0; 
+
+    crear_proceso_nuevo(path_inicial, prioridad_base, ks);
+}
