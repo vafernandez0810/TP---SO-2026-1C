@@ -244,6 +244,10 @@ void enviar_conexion(t_kernel_scheduler* ks)
         return; 
     }
 
+    t_paquete* handshake = crear_paquete(KS_HANDSHAKE);
+    enviar_paquete(handshake ,ks->socket_kernel_memory);
+    eliminar_paquete(handshake);
+
     log_info(ks->logger, "Conexión establecida con Kernel Memory en el socket %d", ks->socket_kernel_memory);
 }
 
