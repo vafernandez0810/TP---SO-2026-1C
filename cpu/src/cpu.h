@@ -4,6 +4,7 @@
 #include <unistd.h> 
 #include "utils.h"  
 #include "contexto.h"
+#include <semaphore.h>
 typedef enum{
     NOOP,
     SET ,
@@ -80,6 +81,8 @@ typedef struct{
 
     // ---------------- SINCRONIZACIÓN ----------------
     pthread_mutex_t mutex_interrupcion;
+    sem_t sem_pid_listo;
+    sem_t sem_contexto_listo;
 }t_cpu;
 
 void verificar_cpu(t_cpu* cpu);
