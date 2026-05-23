@@ -53,9 +53,6 @@ typedef enum
 
     // KERNEL MEMORY -> KERNEL SCHEDULER
     KM_CONTEXT_OK,
-
-
-    KM_RESPONSE_FREE_SPACE
 } op_code;
 
 #endif 
