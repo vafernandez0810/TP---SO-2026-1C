@@ -17,6 +17,7 @@ typedef enum
     INTERRUPCION,
     INIT_PROC, // Syscall Iniciar nuevo proceso
     EXEC_PROCESS,
+    EXIT_PROCESS,
 
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
