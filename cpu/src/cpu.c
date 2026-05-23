@@ -73,7 +73,7 @@ t_cpu *inicializarCpu(int argc, char *argv[])
     cpu->puertoKernelMemory = config_get_string_value(cpu->config, "PUERTO_KERNEL_MEMORY");
     cpu->ipMemory = config_get_string_value(cpu->config, "IP_MEMORY");
     cpu->puertoMemory = config_get_string_value(cpu->config, "PUERTO_MEMORY");
-
+    cpu->idCpu = strdup(argv[2]);
     sem_init(&cpu->sem_pid_listo,      0, 0);
     sem_init(&cpu->sem_contexto_listo, 0, 0);
 
@@ -135,12 +135,12 @@ void notifcarInterrupcion(t_cpu *cpu)
 void verificarInterrupciones(t_cpu *cpu)
 {
     if (cpu->interrupcion == 0)
-        return;
+        return NULL;
 
     if (strcmp(cpu->pid_proceso, cpu->pid_interrumpido) != 0)
     {
         cpu->pid_interrumpido = 0;
-        return;
+        return NULL;
     }
     // guardar contexto en memoria
     actualizarContexto(cpu);
@@ -243,7 +243,7 @@ void iniciarlizarConexionScheduler(t_cpu *cpu)
     if (hkm != 0)
     {
         log_error(cpu->logger, "Error al crear el Hilo de kernel Memory");
-        return;
+        return NULL;
     }
 }
 
@@ -254,7 +254,7 @@ void iniciarlizarConexionesKernelMemory(t_cpu *cpu)
     if (hkm != 0)
     {
         log_error(cpu->logger, "Error al crear el Hilo de kernel Memory");
-        return;
+        return NULL;
     }
 }
 void iniciarlizarConexionesMemory(t_cpu *cpu)
@@ -264,7 +264,7 @@ void iniciarlizarConexionesMemory(t_cpu *cpu)
     if (hkm != 0)
     {
         log_error(cpu->logger, "Error al crear el Hilo de kernel Memory");
-        return;
+        return NULL;
     }
 }
 
@@ -323,7 +323,8 @@ void *hilo_conectar_scheduler(void *arg)
         case PEDIDO_DESCONEXION:
 
             log_info(cpu->logger, " me pide desconectarme, un saludo");
-
+            list_destroy_and_destroy_elements(respuesta, free);
+            liberar_conexion(cpu->socket_kernel_memory);
             return NULL;
 
         default:
@@ -393,12 +394,14 @@ void *hilo_conectar_Kernel_memory(void *arg)
         case PEDIDO_DESCONEXION:
 
             log_info(cpu->logger, "me pide desconectarme, un saludo");
+                list_destroy_and_destroy_elements(respuesta, free);
+                liberar_conexion(cpu->socket_kernel_memory);
 
-            return;
+            return NULL;
 
         default:
             log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp);
-            return;
+            return NULL;
         }
 
         list_destroy_and_destroy_elements(respuesta, free);
@@ -447,7 +450,8 @@ void *hilo_conectar_memory(void *arg)
         case PEDIDO_DESCONEXION:
 
             log_info(cpu->logger, "me pide desconectarme, un saludo");
-
+            list_destroy_and_destroy_elements(respuesta, free);
+                liberar_conexion(cpu->socket_kernel_memory);
             return;
 
         default:

@@ -36,7 +36,7 @@ static uint32_t resolver_registro(t_contexto* reg, const char* nombre) {
 
 
 void op_noop(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc;
+    cpu->intruccion->pc++;
 }
 
 
@@ -62,30 +62,30 @@ void up_sub(t_cpu* cpu, Intruction* instruccion){
 
 }
 void op_jnz(t_cpu* cpu, Intruction* instruccion){
-    uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
+    // uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
     if(instruccion->val2  != 0 ){
-        cpu->intruccion->pc = instruccion->val2;
+        cpu->intruccion->pc = atoi( instruccion->val2);
     }
 
     cpu->intruccion->pc++;
 
 }
 void op_copy_memory(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc;
+    cpu->intruccion->pc++;
 
 }
 void op_mov_in(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc;
+    cpu->intruccion->pc++;
 
 }
 void op_mov_out(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc;
+    cpu->intruccion->pc++;
 }
 void op_mutex_create(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc;
+    cpu->intruccion->pc++;
 }
 void op_mutex_lock(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc;
+    cpu->intruccion->pc++;
 }
 
 
@@ -95,8 +95,7 @@ void op_mutex_lock(t_cpu* cpu, Intruction* instruccion){
 // → Manda al Scheduler: opcode + nombre_mutex. No bloquea.
 // ─────────────────────────────────────────────────────────────────────────────
 void op_mutex_unlock(t_cpu* cpu, Intruction* instruccion) {
-    log_info(cpu->logger, "[MUTEX_UNLOCK] PID=%s mutex=%s",
-             cpu->pid_proceso, instruccion->val1);
+    log_info(cpu->logger, "[MUTEX_UNLOCK] PID=%s mutex=%s",cpu->pid_proceso, instruccion->val1);
 
     t_paquete* paquete = crear_paquete(MUTEX_UNLOCK);
     agregar_a_paquete(paquete, instruccion->val1, strlen(instruccion->val1) + 1);

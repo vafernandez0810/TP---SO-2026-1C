@@ -47,7 +47,7 @@ typedef struct{
     t_config *config;
 
     char *logLevel;
-
+    char idCpu;
     // ---------------- CONEXIONES ----------------
     char *ipScheduler;
     char *puertoScheduler;
