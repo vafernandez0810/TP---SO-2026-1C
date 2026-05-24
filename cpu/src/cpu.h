@@ -22,7 +22,6 @@ typedef enum{
     SLEEP,
     STDOUT,
     STDIN ,
-    INIT_PROC,
     EXIT,
     TOTAL_ENUM
 }InstOperacion;
