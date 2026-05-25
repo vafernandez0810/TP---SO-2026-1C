@@ -1,41 +1,51 @@
+
 #include <commons/config.h>
+#include <pthread.h>
 #include "cpu.h"
 
-
-
-
-
-int main(int argc, char* argv[]) {
-        // ── 1. Conexiones (secuencial) ────────────────────
+int main(int argc, char* argv[])
+{
+    if (argc != 3) {
+        printf("Uso: ./bin/cpu [config] [id_cpu]\n");
+        return EXIT_FAILURE;
+    }
 
     t_cpu* cpu = inicializarCpu(argc, argv);
     verificar_cpu(cpu);
 
-    iniciarlizarConexionScheduler(cpu);
-    iniciarlizarConexionesKernelMemory(cpu);
-    iniciarlizarConexionesMemory(cpu);
+    // Conectar al Scheduler
+    cpu->socket_scheduler = crear_conexion(cpu->ipScheduler,cpu->puertoScheduler);
+    
+    if (cpu->socket_scheduler == -1) {
+        log_error(cpu->logger, "No pude conectarme al Scheduler"); return EXIT_FAILURE;
+    }
 
+    t_paquete* hs_ks = crear_paquete(CPU_KS_HANDSHAKE);
+    enviar_paquete(hs_ks, cpu->socket_scheduler);
+    eliminar_paquete(hs_ks);
+    log_info(cpu->logger, "Handshake enviado al Scheduler");
 
+    // Conectar a KernelMemory
+    cpu->socket_kernel_memory = crear_conexion(cpu->ipKernelMemory,cpu->puertoKernelMemory);
 
-    // ── 4. Lanzar hilos ───────────────────────────────
+    if (cpu->socket_kernel_memory == -1) {
+        log_error(cpu->logger, "No pude conectarme al Kernel Memory");return EXIT_FAILURE;
+    }
 
-    pthread_t  hilo_instrucciones;
-    pthread_t interrupciones;
-    //fetch
-    int t_error_instruccion = pthread_create(&hilo_instrucciones, NULL, hiloAtenderInstruccion, cpu);
+    t_paquete* hs_km = crear_paquete(CPU_KM_HANDSHAKE);
+    enviar_paquete(hs_km, cpu->socket_kernel_memory);
+    eliminar_paquete(hs_km);
+    log_info(cpu->logger, "Handshake enviado al Kernel Memory");
 
+    // Lanzar hilos
+    pthread_t th_scheduler, th_ciclo;
 
-    //hilo de interrupcion
-     int t_error_interrupcion = pthread_create(&interrupciones, NULL, hiloAtenderInterrupcion, cpu);
+    pthread_create(&th_scheduler, NULL, hilo_scheduler, cpu);
+    pthread_create(&th_ciclo,     NULL, hilo_ciclo_cpu, cpu);
 
+    pthread_detach(th_scheduler);
+    pthread_join(th_ciclo, NULL);
 
     log_info(cpu->logger, "CPU finalizada");
-
-    // el main se queda acá hasta que ambos hilos terminen
-    pthread_join(hilo_instrucciones, NULL);
-    pthread_join(interrupciones,     NULL);
-
-
     return 0;
 }
-

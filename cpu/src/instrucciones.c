@@ -1,242 +1,248 @@
 #include "cpu.h"
+#include <stdlib.h>
+#include <string.h>
+#include <stdio.h>
 
-uint8_t * getRegistro (t_cpu* cpu, char* registro){
-    if(strcmp(registro, "AX") == 0) return &cpu->intruccion->ax;
-    if(strcmp(registro, "BX") == 0) return &cpu->intruccion->bx;
-    if(strcmp(registro, "CX") == 0) return &cpu->intruccion->cx;
-    if(strcmp(registro, "DX") == 0) return &cpu->intruccion->dx;
+uint8_t* getRegistro(t_cpu* cpu, char* nombre)
+{
+    if (strcmp(nombre, "AX") == 0) return &cpu->contexto->ax;
+    if (strcmp(nombre, "BX") == 0) return &cpu->contexto->bx;
+    if (strcmp(nombre, "CX") == 0) return &cpu->contexto->cx;
+    if (strcmp(nombre, "DX") == 0) return &cpu->contexto->dx;
+    return NULL;
 }
 
-uint32_t * getRegistroExtendidos  (t_cpu* cpu, char* registro){
-    if(strcmp(registro, "EAX") == 0) return &cpu->intruccion->eax;
-    if(strcmp(registro, "EBX") == 0) return &cpu->intruccion->ebx;
-    if(strcmp(registro, "ECX") == 0) return &cpu->intruccion->ecx;
-    if(strcmp(registro, "EDX") == 0) return &cpu->intruccion->edx;
-    if(strcmp(registro, "EDX") == 0) return &cpu->intruccion->si;
-    if(strcmp(registro, "EDX") == 0) return &cpu->intruccion->di;
-
-
-}
-// ─────────────────────────────────────────────────────────────────────────────
-// HELPER — resuelve el valor de un registro por nombre
-// ─────────────────────────────────────────────────────────────────────────────
-static uint32_t resolver_registro(t_contexto* reg, const char* nombre) {
-    if (strcmp(nombre, "AX")  == 0) return (uint32_t)reg->ax;
-    if (strcmp(nombre, "BX")  == 0) return (uint32_t)reg->bx;
-    if (strcmp(nombre, "CX")  == 0) return (uint32_t)reg->cx;
-    if (strcmp(nombre, "DX")  == 0) return (uint32_t)reg->dx;
-    if (strcmp(nombre, "EAX") == 0) return reg->eax;
-    if (strcmp(nombre, "EBX") == 0) return reg->ebx;
-    if (strcmp(nombre, "ECX") == 0) return reg->ecx;
-    if (strcmp(nombre, "EDX") == 0) return reg->edx;
-    if (strcmp(nombre, "SI")  == 0) return reg->si;
-    if (strcmp(nombre, "DI")  == 0) return reg->di;
-    return 0;
+uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre)
+{
+    if (strcmp(nombre, "EAX") == 0) return &cpu->contexto->eax;
+    if (strcmp(nombre, "EBX") == 0) return &cpu->contexto->ebx;
+    if (strcmp(nombre, "ECX") == 0) return &cpu->contexto->ecx;
+    if (strcmp(nombre, "EDX") == 0) return &cpu->contexto->edx;
+    if (strcmp(nombre, "SI")  == 0) return &cpu->contexto->si;
+    if (strcmp(nombre, "DI")  == 0) return &cpu->contexto->di;
+    return NULL;
 }
 
-
-void op_noop(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc++;
+static int64_t leer_registro(t_cpu* cpu, char* nombre)
+{
+    uint8_t*  r8  = getRegistro(cpu, nombre);
+    if (r8)  return (uint32_t)*r8;
+    uint32_t* r32 = getRegistroExtendido(cpu, nombre);
+    if (r32) return (uint32_t)*r32;
+    return -1;
 }
 
+static bool escribir_registro(t_cpu* cpu, char* nombre, uint32_t valor)
+{
+    uint8_t* r8 = getRegistro(cpu, nombre);
+    if (r8) { *r8 = (uint8_t)valor; return true; }
 
-void op_set(t_cpu* cpu, Intruction* instruccion){
-    uint8_t * registro = getRegistro(cpu, instruccion->val1);
-    *registro = instruccion->val2;
-    cpu->intruccion->pc++;
+    uint32_t* r32 = getRegistroExtendido(cpu, nombre);
+    if (r32) { *r32 = valor; return true; }
 
+    log_error(cpu->logger, "[REGISTRO] Nombre inválido: %s", nombre);
+    return false;
 }
-void op_sum(t_cpu* cpu, Intruction* instruccion){
-    uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
-    uint8_t * valor2 = getRegistro(cpu, instruccion->val2);
-    *valor1 = *valor1 + *valor2;
-    cpu->intruccion->pc++;
 
+//Instrucciones simples
+
+void op_noop(t_cpu* cpu, Instruccion* inst)
+{
+    cpu->contexto->pc++;
 }
-void up_sub(t_cpu* cpu, Intruction* instruccion){
-    uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
-    uint8_t * valor2 = getRegistro(cpu, instruccion->val2);
-    *valor1 = *valor1 - *valor2;
 
-    cpu->intruccion->pc++;
-
+void op_set(t_cpu* cpu, Instruccion* inst)
+{
+    uint32_t valor = (uint32_t) atoi(inst->val2);
+    escribir_registro(cpu, inst->val1, valor);
+    cpu->contexto->pc++;
 }
-void op_jnz(t_cpu* cpu, Intruction* instruccion){
-    // uint8_t * valor1 = getRegistro(cpu, instruccion->val1);
-    if(instruccion->val2  != 0 ){
-        cpu->intruccion->pc = atoi( instruccion->val2);
+
+void op_sum(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t v1 = leer_registro(cpu, inst->val1);
+    int64_t v2 = leer_registro(cpu, inst->val2);
+    escribir_registro(cpu, inst->val1, (uint32_t)(v1 + v2));
+    cpu->contexto->pc++;
+}
+
+void op_sub(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t v1 = leer_registro(cpu, inst->val1);
+    int64_t v2 = leer_registro(cpu, inst->val2);
+    escribir_registro(cpu, inst->val1, (uint32_t)(v1 - v2));
+    cpu->contexto->pc++;
+}
+
+void op_jnz(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t val = leer_registro(cpu, inst->val1);
+    if (val != 0)
+        cpu->contexto->pc = (uint32_t)(cpu->contexto->pc + atoi(inst->val2));
+    else
+        cpu->contexto->pc++;
+}
+
+void op_copy_memory(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t val = leer_registro(cpu, inst->val1);
+    escribir_registro(cpu, inst->val2, (uint32_t)val);
+    cpu->contexto->pc++;
+}
+
+void op_stdout(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t val = leer_registro(cpu, inst->val1);
+    log_info(cpu->logger, "## PID: %d - STDOUT: %ld", cpu->pid_proceso, val);
+    cpu->contexto->pc++;
+}
+
+void op_mutex_create(t_cpu* cpu, Instruccion* inst)
+{
+    t_paquete* p = crear_paquete(MUTEX_CREATE);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+    cpu->contexto->pc++;
+}
+
+void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
+{
+    t_paquete* p = crear_paquete(MUTEX_LOCK);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+    cpu->contexto->pc++;
+}
+
+void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
+{
+    t_paquete* p = crear_paquete(MUTEX_UNLOCK);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+    cpu->contexto->pc++;
+}
+
+void op_mov_in(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t dir = leer_registro(cpu, inst->val2);
+    if (dir < 0) dir = atoi(inst->val2);
+
+    t_paquete* p = crear_paquete(KM_READ_MEM);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    uint32_t d = (uint32_t)dir;
+    agregar_a_paquete(p, &d, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_kernel_memory);
+    eliminar_paquete(p);
+
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp && *(int*)list_get(resp, 0) == KM_RESPONSE_READ) {
+        uint32_t valor = *(uint32_t*) list_get(resp, 1);
+        escribir_registro(cpu, inst->val1, valor);
     }
-
-    cpu->intruccion->pc++;
-
-}
-void op_copy_memory(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc++;
-
-}
-void op_mov_in(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc++;
-
-}
-void op_mov_out(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc++;
-}
-void op_mutex_create(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc++;
-}
-void op_mutex_lock(t_cpu* cpu, Intruction* instruccion){
-    cpu->intruccion->pc++;
+    if (resp) list_destroy_and_destroy_elements(resp, free);
+    cpu->contexto->pc++;
 }
 
+void op_mov_out(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t dir = leer_registro(cpu, inst->val1);
+    if (dir < 0) dir = atoi(inst->val1);
+    int64_t val = leer_registro(cpu, inst->val2);
+    if (val < 0) val = atoi(inst->val2);
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MUTEX_UNLOCK
-// val1 = nombre del mutex (string literal)
-// → Manda al Scheduler: opcode + nombre_mutex. No bloquea.
-// ─────────────────────────────────────────────────────────────────────────────
-void op_mutex_unlock(t_cpu* cpu, Intruction* instruccion) {
-    log_info(cpu->logger, "[MUTEX_UNLOCK] PID=%s mutex=%s",cpu->pid_proceso, instruccion->val1);
-
-    t_paquete* paquete = crear_paquete(MUTEX_UNLOCK);
-    agregar_a_paquete(paquete, instruccion->val1, strlen(instruccion->val1) + 1);
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
+    t_paquete* p = crear_paquete(KM_WRITE_MEM);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    uint32_t d = (uint32_t)dir, v = (uint32_t)val;
+    agregar_a_paquete(p, &d, sizeof(uint32_t));
+    agregar_a_paquete(p, &v, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_kernel_memory);
+    eliminar_paquete(p);
+    cpu->contexto->pc++;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MEM_ALLOC
-// val1 = Id del Segmento (nombre de registro → dirección lógica base)
-// val2 = Tamaño         (nombre de registro → cantidad de bytes)
-// → Manda al Scheduler: opcode + id_segmento + tamaño. No bloquea. --> Ver despues como vamos a manejar la seg memoria
-// ─────────────────────────────────────────────────────────────────────────────
-void op_mem_alloc(t_cpu* cpu, Intruction* instruccion) {
-    t_contexto* reg = cpu->intruccion;
+void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t tam = leer_registro(cpu, inst->val1);
+    if (tam < 0) tam = atoi(inst->val1);
 
-    uint32_t id_segmento = resolver_registro(reg, instruccion->val1);
-    uint32_t tamanio     = resolver_registro(reg, instruccion->val2);
+    t_paquete* p = crear_paquete(MEM_ALLOC);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    uint32_t t32 = (uint32_t)tam;
+    agregar_a_paquete(p, &t32, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_kernel_memory);
+    eliminar_paquete(p);
 
-    log_info(cpu->logger, "[MEM_ALLOC] PID=%s id_seg=%u tamanio=%u",cpu->pid_proceso, id_segmento, tamanio);
-
-    t_paquete* paquete = crear_paquete(MEM_ALLOC);
-    agregar_a_paquete(paquete, &id_segmento, sizeof(uint32_t));
-    agregar_a_paquete(paquete, &tamanio,     sizeof(uint32_t));
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp) {
+        uint32_t dir = *(uint32_t*) list_get(resp, 1);
+        escribir_registro(cpu, inst->val2, dir);
+        list_destroy_and_destroy_elements(resp, free);
+    }
+    cpu->contexto->pc++;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// MEM_FREE
-// val1 = Id del Segmento (nombre de registro → dirección lógica base)
-// → Manda al Scheduler: opcode + id_segmento. No bloquea.  --> Ver despues como vamos a manejar la seg memoria
-// ─────────────────────────────────────────────────────────────────────────────
-void op_mem_free(t_cpu* cpu, Intruction* instruccion) {
-    t_contexto* reg = cpu->intruccion;
+void op_mem_free(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t dir = leer_registro(cpu, inst->val1);
+    if (dir < 0) dir = atoi(inst->val1);
 
-    uint32_t id_segmento = resolver_registro(reg, instruccion->val1);
-
-    log_info(cpu->logger, "[MEM_FREE] PID=%s id_seg=%u",cpu->pid_proceso, id_segmento);
-
-    t_paquete* paquete = crear_paquete(MEM_FREE);
-    agregar_a_paquete(paquete, &id_segmento, sizeof(uint32_t));
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
+    t_paquete* p = crear_paquete(MEM_FREE);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    uint32_t d32 = (uint32_t)dir;
+    agregar_a_paquete(p, &d32, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_kernel_memory);
+    eliminar_paquete(p);
+    cpu->contexto->pc++;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// SLEEP
-// val1 = Tiempo (nombre de registro → milisegundos)
-// → Manda al Scheduler: opcode + tiempo. No bloquea.
-// ─────────────────────────────────────────────────────────────────────────────
-void op_sleep(t_cpu* cpu, Intruction* instruccion) {
-    t_contexto* reg = cpu->intruccion;
+//Syscalls — guardan contexto y desalojan
 
-    uint32_t tiempo = resolver_registro(reg, instruccion->val1);
+void op_sleep(t_cpu* cpu, Instruccion* inst)
+{
+    int64_t tiempo = leer_registro(cpu, inst->val1);
+    if (tiempo < 0) tiempo = atoi(inst->val1);
 
-    log_info(cpu->logger, "[SLEEP] PID=%s tiempo=%u ms",cpu->pid_proceso, tiempo);
+    log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
 
-    t_paquete* paquete = crear_paquete(SLEEP);
-    agregar_a_paquete(paquete, &tiempo, sizeof(uint32_t));
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    // Notificar al Scheduler: bloqueado por IO con el tiempo
+    t_paquete* p = crear_paquete(CPU_BLOQUEADO_IO);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    int motivo = MOTIVO_IO;
+    agregar_a_paquete(p, &motivo, sizeof(int));
+    uint32_t t32 = (uint32_t)tiempo;
+    agregar_a_paquete(p, &t32, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    cpu->ejecutando = false;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// STDOUT
-// val1 = Registro Dirección Lógica
-// val2 = Registro Tamaño
-// → Manda al Scheduler: opcode + dir_logica + tamanio. No bloquea.
-// ─────────────────────────────────────────────────────────────────────────────
-void op_stdout(t_cpu* cpu, Intruction* instruccion) {
-    t_contexto* reg = cpu->intruccion;
+void op_stdin(t_cpu* cpu, Instruccion* inst)
+{
+    log_info(cpu->logger, "## PID: %d - STDIN %s", cpu->pid_proceso, inst->val1);
 
-    uint32_t dir_logica = resolver_registro(reg, instruccion->val1);
-    uint32_t tamanio    = resolver_registro(reg, instruccion->val2);
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+    notificar_desalojo(cpu, MOTIVO_IO);
 
-    log_info(cpu->logger, "[STDOUT] PID=%s dir=0x%X tamanio=%u",cpu->pid_proceso, dir_logica, tamanio);
-
-    t_paquete* paquete = crear_paquete(STDOUT);
-    agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
-    agregar_a_paquete(paquete, &tamanio,    sizeof(uint32_t));
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
+    cpu->ejecutando = false;
 }
 
-// ─────────────────────────────────────────────────────────────────────────────
-// STDIN
-// val1 = Registro Dirección Lógica
-// val2 = Registro Tamaño
-// → Manda al Scheduler: opcode + dir_logica + tamanio. No bloquea. --> ver despues como vamos a manejar la memoria logica
-// ─────────────────────────────────────────────────────────────────────────────
-void op_stdin(t_cpu* cpu, Intruction* instruccion) {
-    t_contexto* reg = cpu->intruccion;
+void op_exit(t_cpu* cpu, Instruccion* inst)
+{
+    log_info(cpu->logger, "## PID: %d - EXIT", cpu->pid_proceso);
 
-    uint32_t dir_logica = resolver_registro(reg, instruccion->val1);
-    uint32_t tamanio    = resolver_registro(reg, instruccion->val2);
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+    notificar_desalojo(cpu, MOTIVO_EXIT);
 
-    log_info(cpu->logger, "[STDIN] PID=%s dir=0x%X tamanio=%u",cpu->pid_proceso, dir_logica, tamanio);
-
-    t_paquete* paquete = crear_paquete(STDIN);
-    agregar_a_paquete(paquete, &dir_logica, sizeof(uint32_t));
-    agregar_a_paquete(paquete, &tamanio,    sizeof(uint32_t));
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// INIT_PROC
-// val1 = Archivo de instrucciones (string literal, ej: "proceso.asm")
-// val2 = Prioridad (string literal numérico, ej: "5")
-// → Manda al Scheduler: opcode + archivo + prioridad. No bloquea.
-// ─────────────────────────────────────────────────────────────────────────────
-void op_init_proc(t_cpu* cpu, Intruction* instruccion) {
-    // val2 es prioridad como string literal numérico, no un registro
-    uint32_t prioridad = (uint32_t)atoi(instruccion->val2);
-
-    log_info(cpu->logger, "[INIT_PROC] PID=%s archivo=%s prioridad=%u",cpu->pid_proceso, instruccion->val1, prioridad);
-
-    t_paquete* paquete = crear_paquete(INIT_PROC);
-    agregar_a_paquete(paquete, instruccion->val1, strlen(instruccion->val1) + 1);
-    agregar_a_paquete(paquete, &prioridad,        sizeof(uint32_t));
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
-}
-
-// ─────────────────────────────────────────────────────────────────────────────
-// EXIT
-// Sin operandos.
-// → Manda al Scheduler: opcode + pid. La CPU se detiene.
-// ─────────────────────────────────────────────────────────────────────────────
-void op_exit(t_cpu* cpu, Intruction* instruccion) {
-    (void)instruccion;
-
-    log_info(cpu->logger, "[EXIT] PID=%s finalizando", cpu->pid_proceso);
-
-    t_paquete* paquete = crear_paquete(EXIT);
-    // Mandamos el PID para que el Scheduler sepa qué proceso terminó
-    agregar_a_paquete(paquete, cpu->pid_proceso, strlen(cpu->pid_proceso) + 1);
-    enviar_paquete(paquete, cpu->socket_scheduler);
-    eliminar_paquete(paquete);
-
-    // EXIT sí detiene la CPU — no hay próxima instrucción
-    cpu->ejecutando = 0;
+    cpu->ejecutando = false;
 }
