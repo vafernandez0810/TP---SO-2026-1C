@@ -3,23 +3,42 @@
 #include "kernel_scheduler.h"
 
 
-int pid_contador = 0;
-pthread_mutex_t pidContador;
-
-t_list* cola_new;
-pthread_mutex_t colaNew;
-
-t_list* cola_ready;
-pthread_mutex_t colaReady;
-
+// SEMAFOROS:
 sem_t sem_procesos_en_new;
-sem_init(sem_procesos_en_new);
+sem_t sem_cpu_libre;
+sem_t sem_procesos_en_ready;
 
-pthread_mutex_t comunicacionMemory;
+// MUTEX:
+pthread_mutex_t mutex_pid_contador;
+pthread_mutex_t mutex_lista_cpu;
+pthread_mutex_t mutex_cola_new;
+pthread_mutex_t mutex_cola_ready;
+pthread_mutex_t mutex_cola_exit;
+pthread_mutex_t mutex_comunicacion_memory;
 
+// LISTAS:
+t_list* lista_cpu;
+t_list* cola_new;
+t_list* cola_ready;
+t_list* cola_exit;
+
+
+// CONTADORES:
+int pid_contador = -1;
 
 int main(int argc, char* argv[]) {
     
+    // INICIALIZAR SEMAFOROS:
+    sem_init(&sem_procesos_en_ready,0,0);    
+    sem_init(&sem_cpu_libre,0,0);
+    sem_init(&sem_procesos_en_new,0,0);
+
+    // INICIALIZAR LISTAS:
+    lista_cpu = list_create();
+    cola_new = list_create();
+    cola_ready = list_create();
+    cola_exit = list_create();
+
     // Verifica que lo inicien con los valor correspondientes
     if (argc != 3) {
         printf("Uso: ./bin/kernel_scheduler [archivo_config] [proceso_inicial] \n");
@@ -36,9 +55,14 @@ int main(int argc, char* argv[]) {
     // Inician los planificadores
     iniciar_hilos_planificadores(ks);
 
+    // Carga el PID 0
+    iniciar_pid0(ks, argv[2]);
+
     // Recibe conexiones de CPU e IOs
     ks->socket = iniciar_servidor(ks->puerto_escucha);
     atender_conexiones(ks);
+
+
     
     return 0;
 }

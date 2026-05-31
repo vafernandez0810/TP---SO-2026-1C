@@ -47,9 +47,8 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente);
 void atender_cpu(t_kernel_memory* km, int socket_cliente);
 
 //handlers para KS
-t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
-char* leer_archivo(char* path);
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
 //handlers para CPU
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
@@ -58,5 +57,7 @@ void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
-
+//otros
+t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
+char* leer_archivo(char* path);
 #endif
