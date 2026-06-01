@@ -35,7 +35,7 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     cpu->puertoKernelMemory = config_get_string_value(cpu->config, "PUERTO_KERNEL_MEMORY");
     cpu->ipMemory           = config_get_string_value(cpu->config, "IP_MEMORY");
     cpu->puertoMemory       = config_get_string_value(cpu->config, "PUERTO_MEMORY");
-    cpu->idCpu              = strdup(argv[2]);
+    cpu->idCpu              = atoi(argv[2]);
 
     cpu->contexto              = NULL;
     cpu->pid_proceso           = -1;
@@ -56,7 +56,7 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     char buffer[64];
     snprintf(buffer, sizeof(buffer), "Cpu_%s_log.log", argv[2]);
     cpu->logger = log_create(buffer, "[CPU]", 1, logLevelFromString(cpu->logLevel));
-    log_debug(cpu->logger, "CPU INICIANDO...");
+    log_debug(cpu->logger, "CPU %d INICIANDO...", cpu->idCpu);
 
     return cpu;
 }
@@ -90,7 +90,7 @@ void* hilo_scheduler(void* arg)
 
         switch (codOp) {
 
-            case SCHEDULER_PID: {
+            case EXEC_PROCESS: {
                 int pid = *(int*) list_get(paquete, 1);
                 list_destroy_and_destroy_elements(paquete, free);
 

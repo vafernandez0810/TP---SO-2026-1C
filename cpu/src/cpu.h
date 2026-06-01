@@ -40,7 +40,7 @@ typedef struct {
     t_log*    logger;
     t_config* config;
     char*     logLevel;
-    char*     idCpu;
+    int    idCpu;
 
     // Conexiones como cliente
     char* ipScheduler;

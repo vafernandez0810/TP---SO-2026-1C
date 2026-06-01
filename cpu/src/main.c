@@ -25,6 +25,13 @@ int main(int argc, char* argv[])
     eliminar_paquete(hs_ks);
     log_info(cpu->logger, "Handshake enviado al Scheduler");
 
+    t_paquete* paqueteID = crear_paquete(CPU_ID);
+    agregar_a_paquete(paqueteID,&(cpu->idCpu), sizeof(int));
+    enviar_paquete(paqueteID, cpu->socket_scheduler);
+    eliminar_paquete(paqueteID);
+    log_info(cpu->logger, "ID enviado de la cpu enviado ");
+
+
     // Conectar a KernelMemory
     cpu->socket_kernel_memory = crear_conexion(cpu->ipKernelMemory,cpu->puertoKernelMemory);
 
