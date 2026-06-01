@@ -289,11 +289,15 @@ Instruccion fetch(t_cpu* cpu)
 
         log_info(cpu->logger, "## PID: %d - Instrucción: %s - PC: %d",
                  cpu->pid_proceso, linea, cpu->contexto->pc);
-
         inst.op   = parsear_operacion(tokens[0]);
-        inst.val1 = (tokens[1] != NULL) ? strdup(tokens[1]) : NULL;
-        inst.val2 = (tokens[2] != NULL) ? strdup(tokens[2]) : NULL;
 
+        if(string_array_size(tokens) > 1 ){
+            inst.val1 = (tokens[1] != NULL) ? strdup(tokens[1]) : NULL;
+            inst.val2 = (tokens[2] != NULL) ? strdup(tokens[2]) : NULL;
+        }else{
+            inst.val1 = NULL;
+            inst.val2 = NULL;
+        }
         for (int i = 0; tokens[i] != NULL; i++) free(tokens[i]);
         free(tokens);
     } else {
@@ -303,6 +307,8 @@ Instruccion fetch(t_cpu* cpu)
     list_destroy_and_destroy_elements(resp, free);
     return inst;
 }
+
+
 
 
 
