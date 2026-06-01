@@ -14,17 +14,7 @@ int main(int argc, char* argv[])
     verificar_cpu(cpu);
 
     // Conectar al Scheduler
-    cpu->socket_scheduler = crear_conexion(cpu->ipScheduler,cpu->puertoScheduler);
-    
-    if (cpu->socket_scheduler == -1) {
-        log_error(cpu->logger, "No pude conectarme al Scheduler"); return EXIT_FAILURE;
-    }
-
-    t_paquete* hs_ks = crear_paquete(CPU_KS_HANDSHAKE);
-    enviar_paquete(hs_ks, cpu->socket_scheduler);
-    eliminar_paquete(hs_ks);
-    log_info(cpu->logger, "Handshake enviado al Scheduler");
-
+    cpu->socket_scheduler = iniciarlizarConexion(cpu->ipScheduler, cpu->puertoScheduler, "modulo scheduler",CPU_KS_HANDSHAKE, cpu->logger);
     t_paquete* paqueteID = crear_paquete(CPU_ID);
     agregar_a_paquete(paqueteID,&(cpu->idCpu), sizeof(int));
     enviar_paquete(paqueteID, cpu->socket_scheduler);
@@ -33,16 +23,13 @@ int main(int argc, char* argv[])
 
 
     // Conectar a KernelMemory
-    cpu->socket_kernel_memory = crear_conexion(cpu->ipKernelMemory,cpu->puertoKernelMemory);
+    cpu->socket_kernel_memory = iniciarlizarConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, "modulo Memory",CPU_KM_HANDSHAKE, cpu->logger);
 
-    if (cpu->socket_kernel_memory == -1) {
-        log_error(cpu->logger, "No pude conectarme al Kernel Memory");return EXIT_FAILURE;
-    }
 
-    t_paquete* hs_km = crear_paquete(CPU_KM_HANDSHAKE);
-    enviar_paquete(hs_km, cpu->socket_kernel_memory);
-    eliminar_paquete(hs_km);
-    log_info(cpu->logger, "Handshake enviado al Kernel Memory");
+
+    // conectar con memory stick
+
+
 
     // Lanzar hilos
     pthread_t th_scheduler, th_ciclo;

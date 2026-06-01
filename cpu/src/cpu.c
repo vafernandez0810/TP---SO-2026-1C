@@ -60,7 +60,17 @@ t_cpu* inicializarCpu(int argc, char* argv[])
 
     return cpu;
 }
-
+int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_log *log){
+    int socket = crear_conexion(ip,puerto);
+    if (socket == -1) {
+        log_error(log, "No pude conectarme al %s",modulo); return EXIT_FAILURE;
+    }
+    t_paquete* paquete = crear_paquete(codOP);
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
+    log_info(log, "Handshake enviado al %s", modulo);
+    return socket;
+}
 void verificar_cpu(t_cpu* cpu)
 {
     log_info(cpu->logger, "CPU %s lista", cpu->idCpu);
@@ -357,7 +367,6 @@ void notificar_desalojo(t_cpu* cpu, int motivo)
     log_info(cpu->logger, "[CPU] PID=%d devuelto al Scheduler motivo=%d",cpu->pid_proceso, motivo);
 }
 
-
 InstOperacion parsear_operacion(char* str)
 {
     if (strcmp(str, "NOOP") == 0) return NOOP;
@@ -379,3 +388,6 @@ InstOperacion parsear_operacion(char* str)
     if (strcmp(str, "EXIT") == 0) return EXIT;
     return TOTAL_ENUM;
 }
+
+//mmu
+
