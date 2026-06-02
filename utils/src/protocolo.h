@@ -18,6 +18,11 @@ typedef enum
     INIT_PROC, // Syscall Iniciar nuevo proceso
     EXEC_PROCESS,
     EXIT_PROCESS,
+    CPU_BLOQUEADO_IO,
+    CPU_FINALIZADO,
+    CPU_DESALOJO,
+    MOTIVO_IO,
+    MOTIVO_EXIT,
 
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
@@ -31,8 +36,9 @@ typedef enum
     SWAP_REQUEST,
 
     //MS -> KERNEL MEMORY
-    MS_REQUEST,
     MS_HANDSHAKE,
+    RESPONSE_MS_WRITE_OK,
+    RESPONSE_MS_READ,
 
     //CPU-> KERNEL MEMORY
     CPU_KM_HANDSHAKE,
@@ -46,13 +52,16 @@ typedef enum
     KM_READ_MEM,
     KM_RESPONSE_READ,
     KM_WRITE_MEM,
-    
 
     PEDIDO_DESCONEXION,
     CPU_MS_HANDSHAKE,
 
     // KERNEL MEMORY -> KERNEL SCHEDULER
     KM_CONTEXT_OK,
+
+    //MS
+    MS_READ,
+    MS_WRITE,
 } op_code;
 
 #endif 
