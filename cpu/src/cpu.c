@@ -354,7 +354,7 @@ void notificar_desalojo(t_cpu* cpu, int motivo)
     op_code cod;
     switch (motivo) {
         case MOTIVO_IO:         cod = CPU_BLOQUEADO_IO; break;
-        case MOTIVO_EXIT:       cod = CPU_FINALIZADO;   break;
+        case MOTIVO_EXIT:       cod = EXIT_PROCESS;   break;
         default:                cod = CPU_DESALOJO;     break;
     }
 
