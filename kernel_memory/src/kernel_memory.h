@@ -14,9 +14,16 @@ typedef struct {
     char*     puerto_escucha;
     char*     scripts_basepath;
     int       instruccion_delay;  
-    int       socket;
+    int       segment_max_size;
+    char*     allocation_strategy;
+    int       compaction_delay;
+    int       socket;    
+    int       socket_ks;
     t_list*  procesos;
+    t_list*  memory_sticks;
+    uint32_t memoria_total;
     pthread_mutex_t mutex_procesos;  
+    pthread_mutex_t mutex_memory_sticks;  
 } t_kernel_memory;
 
 typedef struct {
@@ -32,6 +39,12 @@ typedef struct {
     t_list* segmentos;
 } t_proceso_km;
 
+typedef struct {
+    int socket_ms;
+    uint32_t tamanio;
+    uint32_t offset_global;
+} t_memory_stick_km;
+
 //inicio y confirmacion
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
 void verificar_kernel_memory(t_kernel_memory* km);
@@ -43,7 +56,7 @@ void* hilo_atender_cliente(void* arg);
 // Handlers para atender distintos modulos(loop recv + procesado). 
 void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente);
 void atender_swap(t_kernel_memory* km, int socket_cliente);
-void atender_memory_stick(t_kernel_memory* km, int socket_cliente);
+void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms);
 void atender_cpu(t_kernel_memory* km, int socket_cliente);
 
 //handlers para KS
@@ -57,7 +70,10 @@ void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
-//otros
+//memory sticks
+t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
+
+//aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
 char* leer_archivo(char* path);
 #endif

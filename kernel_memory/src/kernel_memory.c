@@ -36,10 +36,20 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
     km->logger         = log_create("kernel_memory.log", "KERNEL_MEMORY", true, logLevelFromString(km->log_level));
     km->scripts_basepath  = config_get_string_value(km->config, "SCRIPTS_BASEPATH");
     km->instruccion_delay = config_get_int_value(km->config, "INSTRUCTION_DELAY");
+    km->segment_max_size = config_get_int_value(km->config, "SEGMENT_MAX_SIZE");
+    km->allocation_strategy = config_get_string_value(km->config, "ALLOCATION_STRATEGY");
+    km->compaction_delay = config_get_int_value(km->config, "COMPACTION_DELAY");
+
+    km->socket_ks = -1;
     km->procesos          = list_create();
+    km->memory_sticks     = list_create();
+    km->memoria_total = 0;
+    pthread_mutex_init(&km->mutex_procesos, NULL);
+    pthread_mutex_init(&km->mutex_memory_sticks, NULL);
 
     /*
-    t_proceso_km* proceso = malloc(sizeof(t_proceso_km));
+        t_proceso_km* proceso = malloc(sizeof(t_proceso_km));
+
     proceso->pid = 0;
     proceso->instrucciones = NULL;
     proceso->cantidad_instrucciones = 0;
@@ -49,7 +59,6 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
     proceso->contexto->pc=5;
     proceso->contexto->ax=10;
     proceso->contexto->eax=999;
-    pthread_mutex_init(&km->mutex_procesos, NULL);
     */
     return km;
 }
@@ -86,10 +95,12 @@ void atender_conexiones(t_kernel_memory* km)
         pthread_detach(hilo_id);
     }
 }
-//Hilo por cliente, libera arg
-//Espera el HANDSHAKE, segun el codOp llama al handler corespondiente
-//Retorna NULL al terminar
 
+/*
+Hilo por cliente, libera arg
+Espera el HANDSHAKE, segun el codOp llama al handler corespondiente
+Retorna NULL al terminar
+*/
 void* hilo_atender_cliente (void* arg){
     t_atender_cliente_args* args = (t_atender_cliente_args*) arg;
     int socket_cliente = args->socket;
@@ -107,7 +118,6 @@ void* hilo_atender_cliente (void* arg){
     }
 
     int codOp = *(int*)list_get(paquete, 0);
-    list_destroy_and_destroy_elements(paquete, free);
 
     switch(codOp)
     {
@@ -120,7 +130,10 @@ void* hilo_atender_cliente (void* arg){
             return NULL;
 
         case MS_HANDSHAKE:
-            atender_memory_stick(km, socket_cliente);
+            log_info(km->logger, "recibo handshake");
+            uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
+            t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
+            atender_memory_stick(km, socket_cliente, ms);
             return NULL;
 
         case CPU_KM_HANDSHAKE:
@@ -132,6 +145,8 @@ void* hilo_atender_cliente (void* arg){
             close(socket_cliente);
             return NULL;
     }
+    list_destroy_and_destroy_elements(paquete, free);
+
 }
 
 /*
@@ -255,10 +270,11 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
     }
 }
 
-void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
-    //Falta incorporar el tamanio del MS
-    log_info(km->logger, "## Memory Stick de <TAMAÑO> bytes Conectada");
+void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms){
+
     while (1) {
+        log_info(km->logger, "entro al while");
+
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
             log_error(km->logger, "Memory Stick se desconectó");
@@ -268,15 +284,29 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
-            case MS_REQUEST:
-                log_info(km->logger, "MS_REQUEST recibido");
-                break;
             default:
                 log_info(km->logger, "Memory Stick opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
     }
+}
+
+t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
+    t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));
+    nuevo_ms ->socket_ms = socket_cliente;
+    nuevo_ms ->tamanio = tamanio;
+
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    nuevo_ms -> offset_global = km->memoria_total;
+    list_add(km->memory_sticks, nuevo_ms);
+    km->memoria_total += tamanio;
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
+    log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
+
+    return nuevo_ms;
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
