@@ -5,14 +5,14 @@ t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[])
     t_kernel_scheduler* ks = malloc(sizeof(t_kernel_scheduler));
 
 
-    ks->config               = config_create(argv[1]);
-    ks->log_level            = config_get_string_value(ks->config, "LOG_LEVEL");
-    ks->puerto_escucha       = config_get_string_value(ks->config, "PUERTO_ESCUCHA");
-    ks->puerto_kernel_memory = config_get_string_value(ks->config, "PUERTO_KERNEL_MEMORY");
-    ks->ip_kernel_memory     = config_get_string_value(ks->config, "IP_KERNEL_MEMORY");
-    ks->logger               = log_create("kernel_scheduler.log", "KERNEL_SCHEDULER", true, logLevelFromString(ks->log_level));
-
-
+    ks->config                 = config_create(argv[1]);
+    ks->log_level              = config_get_string_value(ks->config, "LOG_LEVEL");
+    ks->puerto_escucha         = config_get_string_value(ks->config, "PUERTO_ESCUCHA");
+    ks->puerto_kernel_memory   = config_get_string_value(ks->config, "PUERTO_KERNEL_MEMORY");
+    ks->ip_kernel_memory       = config_get_string_value(ks->config, "IP_KERNEL_MEMORY");
+    ks->logger                 = log_create("kernel_scheduler.log", "KERNEL_SCHEDULER", true, logLevelFromString(ks->log_level));
+    ks->algoritmo_planificador = config_get_string_value(ks->config, "PLANIFICATION_ALGORITHM");
+    ks->quantum                = config_get_int_value(ks->config, "RR_QUANTUM");
     return ks;
 }
 
@@ -23,6 +23,8 @@ void verificar_kernel_scheduler(t_kernel_scheduler* ks)
     log_info(ks->logger, "Puerto de Escucha: %s", ks->puerto_escucha);
     log_info(ks->logger, "Puerto de Kernel Memory: %s", ks->puerto_kernel_memory);
     log_info(ks->logger, "IP Kernel Memory: %s", ks->ip_kernel_memory);
+    log_info(ks->logger, "Algoritmo de Planificación: %s", ks->algoritmo_planificador);
+    log_info(ks->logger, "Quantum en milisegundos: %i", ks->quantum);
 }
 
 // Espera clientes y les crea un hilo
@@ -225,6 +227,36 @@ void atender_cpu(t_atender_cliente_args* args)
                 break;
             }
 
+            case KM_DESALOJO_QUANTUM:
+            {
+                
+                t_pcb* pcb_desalojado = nuevo_cpu->pcb_actual;
+
+                if (pcb_desalojado == NULL) {
+                    log_error(ks->logger, "Llegó un desalojo pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                pthread_mutex_lock(&mutex_lista_cpu);
+                pthread_mutex_lock(&mutex_cola_ready);
+
+                nuevo_cpu->pcb_actual = NULL;
+                pcb_desalojado->estado = ESTADO_READY;
+                list_add(cola_ready, pcb_desalojado); 
+
+                pthread_mutex_unlock(&mutex_cola_ready);
+                pthread_mutex_unlock(&mutex_lista_cpu);
+
+                log_info(ks->logger, "## (%d) - Desalojado por fin de quantum", nuevo_cpu->id_cpu);
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_desalojado->pid);
+
+               
+                sem_post(&sem_cpu_libre);           
+                sem_post(&sem_procesos_en_ready);  
+
+                break;
+            }
+
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);
@@ -384,44 +416,39 @@ void* planificador_corto_plazo(void* arg)
 
         sem_wait(&sem_procesos_en_ready);
         sem_wait(&sem_cpu_libre);
+        
+        t_pcb* pcb_a_ejecutar = NULL;
 
-        pthread_mutex_lock(&mutex_cola_ready);
-        t_pcb* pcb_a_ejecutar = list_remove(cola_ready, 0);
-        pthread_mutex_unlock(&mutex_cola_ready);
+        if(strcmp(ks->algoritmo_planificador, "FIFO") == 0) 
+        {
+            pcb_a_ejecutar = obtener_siguiente_pcb_fifo(cola_ready, &mutex_cola_ready);
+        }
+        else if(strcmp(ks->algoritmo_planificador, "RR") == 0) 
+        {
+            pcb_a_ejecutar = obtener_siguiente_pcb_fifo(cola_ready, &mutex_cola_ready);
+        }
+        else 
+        {
+            log_error(ks->logger, "Algoritmo de planificación desconocido");
+            continue;
+        }
 
-       
-        pthread_mutex_lock(&mutex_lista_cpu);
-        t_cpu* cpu_elegida = NULL;
-
-        for (int i = 0; i < list_size(lista_cpu); i++) {
-            t_cpu* cpu_aux = list_get(lista_cpu, i);
-            if (cpu_aux->pcb_actual == NULL) { 
-                cpu_elegida = cpu_aux;
-                break;
+        
+        if (pcb_a_ejecutar != NULL) 
+        {
+            t_cpu* cpu_asignada = despachar_pcb_a_cpu(pcb_a_ejecutar, ks);
+            
+            if(strcmp(ks->algoritmo_planificador, "RR") == 0) 
+            {
+                iniciar_hilo_quantum(pcb_a_ejecutar, cpu_asignada, ks);
             }
         }
-
-        if (cpu_elegida != NULL) {
-            cpu_elegida->pcb_actual = pcb_a_ejecutar;
-            pcb_a_ejecutar->estado = ESTADO_EXEC;
-            pcb_a_ejecutar->socket_cpu = cpu_elegida->socket;
-        }
-
-        pthread_mutex_unlock(&mutex_lista_cpu);
-
-        t_paquete* paquete_dispatch = crear_paquete(EXEC_PROCESS); 
-
-        int pid_a_enviar = pcb_a_ejecutar->pid;
-        agregar_a_paquete(paquete_dispatch, &pid_a_enviar, sizeof(int));
-        enviar_paquete(paquete_dispatch, cpu_elegida->socket);
-        eliminar_paquete(paquete_dispatch);
-
-        log_info(ks->logger, "## (%d) Pasa del estado READY al estado EXEC en CPU %d", pcb_a_ejecutar->pid, cpu_elegida->id_cpu); 
+        
     }
-
     return NULL;
 }
 
+// Crea un Nuevo Proceso
 void crear_proceso_nuevo(char* path_script, int prioridad, t_kernel_scheduler* ks) 
 {
     int pid = 0;
@@ -445,9 +472,110 @@ void crear_proceso_nuevo(char* path_script, int prioridad, t_kernel_scheduler* k
     log_info(ks->logger, "## (%i) Se crea el proceso - Estado: NEW", nueva_pcb->pid);
 }
 
+// Carga el Pid 0 al sistema
 void iniciar_pid0(t_kernel_scheduler* ks, char* path_inicial) 
 {
     int prioridad_base = 0; 
 
     crear_proceso_nuevo(path_inicial, prioridad_base, ks);
 }
+
+// Busca el próximo a ejecutar con algoritmo FIFO
+t_pcb* obtener_siguiente_pcb_fifo(t_list* cola_especifica, pthread_mutex_t* mutex_cola) 
+{
+    pthread_mutex_lock(mutex_cola);
+    t_pcb* pcb_a_ejecutar = NULL;
+    
+    // Verificamos por seguridad que no esté vacía
+    if (!list_is_empty(cola_especifica)) {
+        pcb_a_ejecutar = list_remove(cola_especifica, 0); // FIFO: sale el primero (índice 0)
+    }
+    
+    pthread_mutex_unlock(mutex_cola);
+    return pcb_a_ejecutar;
+}
+
+// Asigna un proceso a una CPU
+t_cpu* despachar_pcb_a_cpu(t_pcb* pcb_a_ejecutar, t_kernel_scheduler* ks) 
+{
+    pthread_mutex_lock(&mutex_lista_cpu);
+    t_cpu* cpu_elegida = NULL;
+
+    // Buscamos CPU libre
+    for (int i = 0; i < list_size(lista_cpu); i++) {
+        t_cpu* cpu_aux = list_get(lista_cpu, i);
+        if (cpu_aux->pcb_actual == NULL) { 
+            cpu_elegida = cpu_aux;
+            break;
+        }
+    }
+
+    // Asignamos el PCB a la estructura de la CPU
+    if (cpu_elegida != NULL) {
+        cpu_elegida->pcb_actual = pcb_a_ejecutar;
+        pcb_a_ejecutar->estado = ESTADO_EXEC;
+        pcb_a_ejecutar->socket_cpu = cpu_elegida->socket;
+    }
+    pthread_mutex_unlock(&mutex_lista_cpu);
+
+    // Armamos y mandamos el paquete
+    t_paquete* paquete_dispatch = crear_paquete(EXEC_PROCESS); 
+    int pid_a_enviar = pcb_a_ejecutar->pid;
+    
+    agregar_a_paquete(paquete_dispatch, &pid_a_enviar, sizeof(int));
+    enviar_paquete(paquete_dispatch, cpu_elegida->socket);
+    eliminar_paquete(paquete_dispatch);
+
+    log_info(ks->logger, "## (%d) Pasa del estado READY al estado EXEC en CPU %d", 
+             pcb_a_ejecutar->pid, cpu_elegida->id_cpu);
+
+    return cpu_elegida; 
+}
+
+// Hilo para calcular el uso de Quantum algoritmo RR
+void* hilo_timer_quantum(void* arg) 
+{
+    t_args_quantum* args = (t_args_quantum*) arg;
+    
+    int tiempo_quantum = args->ks->quantum; 
+    
+    usleep(tiempo_quantum * 1000); 
+    
+    pthread_mutex_lock(&mutex_lista_cpu);
+    
+    if (args->cpu_asignada->pcb_actual != NULL && args->cpu_asignada->pcb_actual->pid == args->pid_a_controlar) 
+    {
+        log_info(args->ks->logger, "Fin de Quantum para PID %d. Desalojando CPU %d...", 
+                 args->pid_a_controlar, args->cpu_asignada->id_cpu);
+        
+        t_paquete* paq_interrupcion = crear_paquete(INTERRUPCION_FIN_QUANTUM); 
+        enviar_paquete(paq_interrupcion, args->cpu_asignada->socket);
+        eliminar_paquete(paq_interrupcion);
+    } 
+    
+    pthread_mutex_unlock(&mutex_lista_cpu);
+    
+    free(args);
+    return NULL;
+}
+
+// Disparador de hilo Quantum
+void iniciar_hilo_quantum(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks) 
+{
+    t_args_quantum* args = malloc(sizeof(t_args_quantum));
+    args->ks = ks;
+    args->cpu_asignada = cpu;
+    args->pid_a_controlar = pcb->pid;
+    
+    pthread_t hilo_quantum;
+    // Creamos el hilo
+    if(pthread_create(&hilo_quantum, NULL, hilo_timer_quantum, args) != 0) {
+        log_error(ks->logger, "Error al crear el hilo de quantum para PID %d", pcb->pid);
+        free(args);
+        return;
+    }
+    
+    // Detach para que el SO limpie la basura cuando el hilo termine su ejecución
+    pthread_detach(hilo_quantum); 
+}
+

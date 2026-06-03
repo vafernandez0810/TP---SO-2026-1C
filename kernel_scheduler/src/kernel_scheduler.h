@@ -38,7 +38,9 @@ typedef struct {
     char*     ip_kernel_memory;
     char*     puerto_kernel_memory; 
     int       socket;
-    int       socket_kernel_memory;  
+    int       socket_kernel_memory; 
+    char*     algoritmo_planificador; 
+    int       quantum;
 } t_kernel_scheduler;
 
 typedef struct {
@@ -63,6 +65,7 @@ typedef enum {
     ESTADO_SUSP_BLOCK,
     ESTADO_EXIT
 } t_estado;
+
 typedef struct {
     int pid;        
     t_estado estado;               
@@ -87,6 +90,11 @@ typedef struct {
     t_pcb* pcb_actual;   
 } t_cpu;
 
+typedef struct {
+    t_kernel_scheduler* ks;
+    t_cpu* cpu_asignada;
+    int pid_a_controlar;
+} t_args_quantum;
 
 
 //***FUNCIONES***
@@ -104,6 +112,10 @@ t_cpu* registrar_nueva_cpu(int socket, int id);
 void* planificador_corto_plazo(void* arg);
 void crear_proceso_nuevo(char* path_script, int prioridad, t_kernel_scheduler* ks);
 void iniciar_pid0(t_kernel_scheduler* ks, char* path_inicial);
+t_pcb* obtener_siguiente_pcb_fifo(t_list* cola_especifica, pthread_mutex_t* mutex_cola);
+t_cpu* despachar_pcb_a_cpu(t_pcb* pcb_a_ejecutar, t_kernel_scheduler* ks);
+void* hilo_timer_quantum(void* arg);
+void iniciar_hilo_quantum(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
 
 
 #endif
