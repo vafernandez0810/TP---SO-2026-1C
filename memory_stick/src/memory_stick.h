@@ -30,6 +30,7 @@ void enviar_conexion(t_memory_stick* ms);
 void atender_conexiones(t_memory_stick* ms);
 void* hilo_atender_cliente (void* arg);
 void atender_cpu(t_memory_stick* ms, int socket_cliente);
+void* hilo_atender_km(void* arg);
 
 //manejo de lecturas
 void manejar_read(t_memory_stick* ms, int socket_cliente, t_list* paquete);

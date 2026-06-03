@@ -132,8 +132,7 @@ void* hilo_atender_cliente (void* arg){
         case MS_HANDSHAKE:
             log_info(km->logger, "recibo handshake");
             uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
-            t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
-            atender_memory_stick(km, socket_cliente, ms);
+            registrar_memory_stick(km, socket_cliente, tamanio);
             return NULL;
 
         case CPU_KM_HANDSHAKE:
@@ -270,27 +269,9 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
     }
 }
 
-void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms){
-
-    while (1) {
-        log_info(km->logger, "entro al while");
-
-        t_list* paquete = recibir_paquete(socket_cliente);
-        if (paquete == NULL) {
-            log_error(km->logger, "Memory Stick se desconectó");
-            close(socket_cliente);
-            return;
-        }
-
-        int codOp = *(int*)list_get(paquete, 0);
-        switch (codOp) {
-            default:
-                log_info(km->logger, "Memory Stick opcode desconocido: %d", codOp);
-                break;
-        }
-        list_destroy_and_destroy_elements(paquete, free);
-    }
-}
+// MS nunca tiene iniciativa propia, no tiene sentido que KM espere un codOp de el
+// Al contrario, KM manda al MS codOp de lectura/escritura, y el MS responde con un codOp de respuesta o error.
+//void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms){}
 
 t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
     t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));
@@ -302,6 +283,8 @@ t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_client
     list_add(km->memory_sticks, nuevo_ms);
     km->memoria_total += tamanio;
     pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    pthread_mutex_init(&nuevo_ms -> mutex_ms, NULL);
 
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);

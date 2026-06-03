@@ -103,11 +103,11 @@ void atender_cpu(t_memory_stick* ms, int socket_cliente){
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
             case MS_READ:
-                log_info(ms->logger, "CPU quiere leer");
+                log_debug(ms->logger, "CPU quiere leer");
                 manejar_read(ms, socket_cliente, paquete);
                 break;
             case MS_WRITE:
-                log_info(ms->logger, "CPU quiere escribir");
+                log_debug(ms->logger, "CPU quiere escribir");
                 manejar_write(ms, socket_cliente, paquete);
                 break;
             default:
@@ -135,8 +135,55 @@ void enviar_conexion(t_memory_stick* ms){
     log_info(ms->logger, "Handshake y tamanio enviado a Kernel Memory");
     eliminar_paquete(paquete);
 
+    t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
+    args->socket = socket_kernel_memory;
+    args->ms = ms;
+
+    pthread_t hilo_id;
+    int hid = pthread_create(&hilo_id, NULL, hilo_atender_km, args);
+
+    if(hid!=0){
+        log_error(ms->logger, "No se pudo crear el hilo para el KM");
+        free(args);
+        close(socket_kernel_memory);
+    }
+    pthread_detach(hilo_id);
+
     log_info(ms->logger, "## Conectado a Kernel Memory");
 
+}
+
+void* hilo_atender_km(void* arg){
+    t_atender_cliente_args* args = (t_atender_cliente_args*) arg;
+    int socket_km = args->socket;
+    t_memory_stick* ms = args-> ms;
+    free(args);
+
+    while (1) {
+        t_list* paquete = recibir_paquete(socket_km);
+        if (paquete == NULL) {
+            log_error(ms->logger, "KM se desconectó");
+            close(socket_km);
+            return NULL;
+        }
+
+        int codOp = *(int*)list_get(paquete, 0);
+        switch (codOp) {
+            case MS_READ:
+                log_debug(ms->logger, "KM quiere leer");
+                manejar_read(ms, socket_km, paquete);
+                break;
+            case MS_WRITE:
+                log_debug(ms->logger, "KM quiere escribir");
+                manejar_write(ms, socket_km, paquete);
+                break;
+            default:
+                log_info(ms->logger, "KM opcode desconocido: %d", codOp);
+                break;
+        }
+        list_destroy_and_destroy_elements(paquete, free);
+    }
+    return NULL;
 }
 
 void manejar_read(t_memory_stick* ms, int socket_cliente, t_list* paquete){

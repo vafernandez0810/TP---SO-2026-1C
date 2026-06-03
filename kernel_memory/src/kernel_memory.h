@@ -43,6 +43,7 @@ typedef struct {
     int socket_ms;
     uint32_t tamanio;
     uint32_t offset_global;
+    pthread_mutex_t mutex_ms;
 } t_memory_stick_km;
 
 //inicio y confirmacion
@@ -56,7 +57,7 @@ void* hilo_atender_cliente(void* arg);
 // Handlers para atender distintos modulos(loop recv + procesado). 
 void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente);
 void atender_swap(t_kernel_memory* km, int socket_cliente);
-void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms);
+//void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms);
 void atender_cpu(t_kernel_memory* km, int socket_cliente);
 
 //handlers para KS
