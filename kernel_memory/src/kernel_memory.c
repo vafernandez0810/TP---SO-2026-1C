@@ -118,6 +118,7 @@ void* hilo_atender_cliente (void* arg){
     }
 
     int codOp = *(int*)list_get(paquete, 0);
+    list_destroy_and_destroy_elements(paquete, free);
 
     switch(codOp)
     {
@@ -130,9 +131,7 @@ void* hilo_atender_cliente (void* arg){
             return NULL;
 
         case MS_HANDSHAKE:
-            log_info(km->logger, "recibo handshake");
-            uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
-            registrar_memory_stick(km, socket_cliente, tamanio);
+            atender_memory_stick(km, socket_cliente);
             return NULL;
 
         case CPU_KM_HANDSHAKE:
@@ -144,8 +143,6 @@ void* hilo_atender_cliente (void* arg){
             close(socket_cliente);
             return NULL;
     }
-    list_destroy_and_destroy_elements(paquete, free);
-
 }
 
 /*
@@ -271,7 +268,59 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
 
 // MS nunca tiene iniciativa propia, no tiene sentido que KM espere un codOp de el
 // Al contrario, KM manda al MS codOp de lectura/escritura, y el MS responde con un codOp de respuesta o error.
-//void atender_memory_stick(t_kernel_memory* km, int socket_cliente, t_memory_stick_km* ms){}
+void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
+    t_list* paquete = recibir_paquete(socket_cliente);
+    if (paquete == NULL) {
+        log_error(km->logger, "CPU se desconectó");
+        close(socket_cliente);
+        return;
+    }
+    int codOp = *(int*)list_get(paquete, 0);
+    if (codOp != MS_SIZE) {
+        log_error(km->logger, "Se esperaba MS_SIZE y llegó: %d", codOp);
+        list_destroy_and_destroy_elements(paquete, free);
+        close(socket_cliente);
+        return;
+    }
+
+    uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
+    list_destroy_and_destroy_elements(paquete, free);
+
+    t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
+
+    //TODO: implementar notificacion a KS de que hay mas memoria dispo
+    //** void* notificar_memoria_disponible(km, memoria total o nueva cantidad dispo?) **/
+
+    while (1) {
+        t_list* paquete = recibir_paquete(socket_cliente);
+        if (paquete == NULL) {
+            log_error(km->logger, "## Memory Stick offset=%u se desconectó", ms->offset_global);
+            
+            pthread_mutex_lock(&km->mutex_memory_sticks);
+            km->memoria_total -= ms->tamanio;
+            for(int i=0; i < list_size(km->memory_sticks); i++){
+                if(list_get(km->memory_sticks, i) == ms){
+                    list_remove(km->memory_sticks, i);
+                    break;
+                }
+            }
+            pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+            pthread_mutex_destroy(&ms->mutex_ms);
+            free(ms);
+
+            log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
+
+            //TODO: implementar notificacion a KS de BSOD
+            //** void* notificar_bsod(km) **/
+
+            close(socket_cliente);
+            return;
+        }
+        list_destroy_and_destroy_elements(paquete, free);
+
+    }
+}
 
 t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
     t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));

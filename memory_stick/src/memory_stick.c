@@ -103,11 +103,11 @@ void atender_cpu(t_memory_stick* ms, int socket_cliente){
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
             case MS_READ:
-                log_debug(ms->logger, "CPU quiere leer");
+                log_info(ms->logger, "CPU quiere leer");
                 manejar_read(ms, socket_cliente, paquete);
                 break;
             case MS_WRITE:
-                log_debug(ms->logger, "CPU quiere escribir");
+                log_info(ms->logger, "CPU quiere escribir");
                 manejar_write(ms, socket_cliente, paquete);
                 break;
             default:
@@ -130,10 +130,14 @@ void enviar_conexion(t_memory_stick* ms){
 
 
     t_paquete* paquete = crear_paquete(MS_HANDSHAKE);  
-    agregar_a_paquete(paquete, &(ms->tamanio), sizeof(uint32_t)); 
     enviar_paquete(paquete, socket_kernel_memory);
     log_info(ms->logger, "Handshake y tamanio enviado a Kernel Memory");
     eliminar_paquete(paquete);
+
+    t_paquete* paqueteSize = crear_paquete(MS_SIZE);
+    agregar_a_paquete(paqueteSize, &(ms->tamanio), sizeof(uint32_t)); 
+    enviar_paquete(paqueteSize, socket_kernel_memory);
+    eliminar_paquete(paqueteSize);
 
     t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
     args->socket = socket_kernel_memory;
