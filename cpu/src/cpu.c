@@ -21,7 +21,12 @@ instr_handler tabla[TOTAL_ENUM] = {
     [STDIN]        = op_stdin,
     [EXIT]         = op_exit,
 };
-
+char* nombres[] = {
+    "NOOP", "SET", "SUM", "SUB", "JNZ",
+    "COPY_MEM", "MOV_OUT", "MUTEX_CREATE", "MUTEX_LOCK",
+    "MUTEX_UNLOCK", "MEM_ALLOC", "MEM_FREE", "SLEEP",
+    "STDOUT", "STDIN", "EXIT"
+};
 
 t_cpu* inicializarCpu(int argc, char* argv[])
 {
@@ -73,7 +78,7 @@ int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t
 }
 void verificar_cpu(t_cpu* cpu)
 {
-    log_info(cpu->logger, "CPU %s lista", cpu->idCpu);
+    log_info(cpu->logger, "CPU %d lista", cpu->idCpu);
     log_info(cpu->logger, "Scheduler:    %s:%s", cpu->ipScheduler,
              cpu->puertoScheduler);
     log_info(cpu->logger, "KernelMemory: %s:%s", cpu->ipKernelMemory,
@@ -287,18 +292,21 @@ Instruccion fetch(t_cpu* cpu)
     eliminar_paquete(p);
 
     t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    
     if (resp == NULL) {
         log_error(cpu->logger, "[FETCH] Sin respuesta de KM");
         return inst;
     }
+    log_info(cpu->logger, "## PID: %d - FETCH - Program Counter: %d",
+                 cpu->pid_proceso, cpu->contexto->pc);
+
 
     int codOp = *(int*) list_get(resp, 0);
     if (codOp == KM_RESPONSE_INTRUCTION) {
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
 
-        log_info(cpu->logger, "## PID: %d - Instrucción: %s - PC: %d",
-                 cpu->pid_proceso, linea, cpu->contexto->pc);
+        
         inst.op   = parsear_operacion(tokens[0]);
 
         if(string_array_size(tokens) > 1 ){
@@ -325,6 +333,8 @@ Instruccion fetch(t_cpu* cpu)
 void decode_execute(t_cpu* cpu, Instruccion* inst)
 {
     instr_handler fn = tabla[inst->op];
+    log_info(cpu->logger, "## PID: %d - Instrucción:%s - PC: %d",
+                 cpu->pid_proceso, nombres[inst->op], cpu->contexto->pc);
     if (fn != NULL)
         fn(cpu, inst);
     else
@@ -391,3 +401,6 @@ InstOperacion parsear_operacion(char* str)
 
 //mmu
 
+void traductor_de_direcciones(int direccionLogica, int tamañoMaximo ){
+
+}

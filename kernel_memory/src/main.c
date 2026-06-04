@@ -10,7 +10,7 @@ int main(int argc, char* argv[]) {
         printf("Uso: ./bin/kernel_memory [archivo_config]\n");
         return EXIT_FAILURE;
     }
-    
+
     t_kernel_memory* km = inicializar_kernel_memory(argc, argv);
 
     verificar_kernel_memory(km);

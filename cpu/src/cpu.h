@@ -55,6 +55,9 @@ typedef struct {
     int socket_kernel_memory;
     int socket_memory;
 
+    // memoria
+    int tam_max_segemento;
+
      // Proceso en ejecución
     int         pid_proceso;
     t_contexto* contexto;
@@ -96,6 +99,7 @@ uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);
 
 void* hilo_scheduler (void* arg);
 void* hilo_ciclo_cpu (void* arg);
+char * parsear_operacion_to_str(InstOperacion* opCode);
 
 void op_noop        (t_cpu*, Instruccion*);
 void op_set         (t_cpu*, Instruccion*);
