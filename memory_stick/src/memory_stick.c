@@ -9,7 +9,12 @@ t_memory_stick* inicializar_memory_stick(int argc, char* argv[]){
     ms->puerto_kernel_memory = config_get_string_value(ms->config, "PUERTO_KERNEL_MEMORY");
     ms->ip_kernel_memory     = config_get_string_value(ms->config, "IP_KERNEL_MEMORY");
     ms->logger               = log_create("memory_stick.log", "MEMORY_STICK", true, logLevelFromString(ms->log_level));
+    ms->memory_delay         = config_get_int_value(ms->config, "MEMORY_DELAY");
+    ms->tamanio          = (uint32_t) atoi(argv[2]);
+    ms->memory               = malloc(ms->tamanio);
 
+    //inicializa en 0
+    memset(ms->memory, 0, ms->tamanio);
     return ms;
 }
 
@@ -21,6 +26,8 @@ void verificar_memory_stick(t_memory_stick* ms)
     log_info(ms->logger, "Puerto de Escucha: %s", ms->puerto_escucha);
     log_info(ms->logger, "Puerto de Kernel Memory: %s", ms->puerto_kernel_memory);
     log_info(ms->logger, "IP Kernel Memory: %s", ms->ip_kernel_memory);
+    log_info(ms->logger, "Memory Delay: %d ms", ms->memory_delay);
+    log_info(ms->logger, "Memory Size: %u bytes", ms->tamanio);
 }
 
 
@@ -28,44 +35,86 @@ void atender_conexiones(t_memory_stick* ms)
 {
     int socket_escucha = ms->socket; 
 
-    while(1)
-    {
+    while(1){
         log_info(ms->logger, "Esperando Cliente...");
         int socket_cliente = esperar_cliente(socket_escucha);
         log_info(ms->logger, "Cliente conectado");
 
-        while(1)
-        {
-            log_info(ms->logger, "Esperando paquete...");
-            t_list* paquete = recibir_paquete(socket_cliente);
+        t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
+        args->socket = socket_cliente;
+        args->ms = ms;
 
-            if (paquete == NULL) {
-                log_error(ms->logger, "El cliente se desconectó");
-                close(socket_cliente);
-                break; 
-            }
+        pthread_t hilo_id;
+        int hid = pthread_create(&hilo_id, NULL, hilo_atender_cliente, args);
 
-            int codOp = *(int*)list_get(paquete, 0);
-
-            switch(codOp)
-            {
-                case CPU_MS_HANDSHAKE:
-                {
-                    log_info(ms->logger, "El cliente se identifico como CPU");
-                    t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
-                    enviar_paquete(respuesta, socket_cliente);
-                    log_info(ms->logger, "Solicito que CPU se Desconecte");
-                    eliminar_paquete(respuesta);
-                    break;
-                }
-
-                default:
-                    log_info(ms->logger, "Código de Op: %d, no encontrado", codOp);
-                    break;
-
-            }
-            list_destroy_and_destroy_elements(paquete, free);
+        if(hid!=0){
+            log_error(ms->logger, "No se pudo crear el hilo para el cliente");
+            free(args);
+            close(socket_cliente);
+            continue;
         }
+        pthread_detach(hilo_id);
+    }
+}
+
+void* hilo_atender_cliente (void* arg){
+    t_atender_cliente_args* args = (t_atender_cliente_args*) arg;
+    int socket_cliente = args->socket;
+    t_memory_stick* ms = args-> ms;
+    free(args);
+    
+    // Primero HANDSHAKE para identificar al cliente.
+    log_info(ms->logger, "Esperando HANDSHAKE...");
+    t_list* paquete = recibir_paquete(socket_cliente);
+
+    if (paquete == NULL) {
+        log_error(ms->logger, "El cliente se desconectó antes del handshake");
+        close(socket_cliente);
+        return NULL;
+    }
+
+    int codOp = *(int*)list_get(paquete, 0);
+
+    switch(codOp)
+    {
+        case CPU_MS_HANDSHAKE:
+            int id_recibido = *(int*)list_get(paquete, 1);
+            list_destroy_and_destroy_elements(paquete, free);
+            log_info(ms->logger, "## CPU %d Conectada", id_recibido);
+            atender_cpu(ms, socket_cliente);
+            return NULL;
+
+        default:
+            log_info(ms->logger, "Handshake inválido/código desconocido: %d", codOp);
+            close(socket_cliente);
+            return NULL;
+    }
+}
+
+void atender_cpu(t_memory_stick* ms, int socket_cliente){
+    while (1) {
+        t_list* paquete = recibir_paquete(socket_cliente);
+        if (paquete == NULL) {
+            log_error(ms->logger, "CPU se desconectó");
+            close(socket_cliente);
+            return;
+        }
+
+        int codOp = *(int*)list_get(paquete, 0);
+        switch (codOp) {
+            case MS_READ:
+                log_info(ms->logger, "CPU quiere leer");
+                manejar_read(ms, socket_cliente, paquete);
+                break;
+            case MS_WRITE:
+                log_info(ms->logger, "CPU quiere escribir");
+                manejar_write(ms, socket_cliente, paquete);
+                break;
+            default:
+                log_info(ms->logger, "CPU opcode desconocido: %d", codOp);
+                break;
+        }
+        list_destroy_and_destroy_elements(paquete, free);
     }
 }
 
@@ -77,43 +126,108 @@ void enviar_conexion(t_memory_stick* ms){
         return;
     }
     
-    log_info(ms->logger, "Conexión establecida con Kernel Memory");
+    ms->socket_km = socket_kernel_memory;
 
-    t_paquete* paquete = crear_paquete(MS_HANDSHAKE);
+
+    t_paquete* paquete = crear_paquete(MS_HANDSHAKE);  
     enviar_paquete(paquete, socket_kernel_memory);
-    log_info(ms->logger, "Handshake enviado a Kernel Memory");
+    log_info(ms->logger, "Handshake y tamanio enviado a Kernel Memory");
     eliminar_paquete(paquete);
 
-    t_paquete* req_paquete = crear_paquete(MS_REQUEST);
-    enviar_paquete(req_paquete, socket_kernel_memory);
-    log_info(ms->logger, "MS_REQUEST enviado a Kernel Memory");
-    eliminar_paquete(req_paquete);
+    t_paquete* paqueteSize = crear_paquete(MS_SIZE);
+    agregar_a_paquete(paqueteSize, &(ms->tamanio), sizeof(uint32_t)); 
+    enviar_paquete(paqueteSize, socket_kernel_memory);
+    eliminar_paquete(paqueteSize);
 
-    while (1)
-    {
-        log_info(ms->logger, "Esperando respuesta de Kernel Memory...");
-        t_list* paquete_recibido = recibir_paquete(socket_kernel_memory);
+    t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
+    args->socket = socket_kernel_memory;
+    args->ms = ms;
 
-        if(paquete_recibido == NULL){
-            log_error(ms->logger, "Kernel Memory se desconectó");
-            close(socket_kernel_memory);
-            return;
+    pthread_t hilo_id;
+    int hid = pthread_create(&hilo_id, NULL, hilo_atender_km, args);
+
+    if(hid!=0){
+        log_error(ms->logger, "No se pudo crear el hilo para el KM");
+        free(args);
+        close(socket_kernel_memory);
+    }
+    pthread_detach(hilo_id);
+
+    log_info(ms->logger, "## Conectado a Kernel Memory");
+
+}
+
+void* hilo_atender_km(void* arg){
+    t_atender_cliente_args* args = (t_atender_cliente_args*) arg;
+    int socket_km = args->socket;
+    t_memory_stick* ms = args-> ms;
+    free(args);
+
+    while (1) {
+        t_list* paquete = recibir_paquete(socket_km);
+        if (paquete == NULL) {
+            log_error(ms->logger, "KM se desconectó");
+            close(socket_km);
+            return NULL;
         }
 
-        int codOp= *(int*)list_get(paquete_recibido, 0);
-
-        switch(codOp)
-        {
-            case PEDIDO_DESCONEXION:
-                log_info(ms->logger, "Pedido de desconexion recibido de Kernel Memory");
-                list_destroy_and_destroy_elements(paquete_recibido, free);
-                return;
-
+        int codOp = *(int*)list_get(paquete, 0);
+        switch (codOp) {
+            case MS_READ:
+                log_debug(ms->logger, "KM quiere leer");
+                manejar_read(ms, socket_km, paquete);
+                break;
+            case MS_WRITE:
+                log_debug(ms->logger, "KM quiere escribir");
+                manejar_write(ms, socket_km, paquete);
+                break;
             default:
-                log_info(ms->logger, "Código de Op desconocido de Kernel Memory: %d", codOp);
-                list_destroy_and_destroy_elements(paquete_recibido, free);
+                log_info(ms->logger, "KM opcode desconocido: %d", codOp);
                 break;
         }
+        list_destroy_and_destroy_elements(paquete, free);
     }
-    
+    return NULL;
+}
+
+void manejar_read(t_memory_stick* ms, int socket_cliente, t_list* paquete){
+    uint32_t direccion = *(uint32_t*) list_get(paquete, 1);
+    uint32_t tamanio = *(uint32_t*) list_get(paquete, 2);
+
+    usleep(ms->memory_delay * 1000); // Simula el delay de la memoria
+
+    if(direccion + tamanio > ms->tamanio){
+        log_error(ms->logger, "Lectura fuera de rango: dir=%u tam=%u tamanio de ms=%u", direccion, tamanio, ms->tamanio);
+    }
+
+    void* dir_leidas = malloc(tamanio);
+    memcpy(dir_leidas, ms->memory + direccion, tamanio);
+
+    log_info(ms->logger, "## Lectura de %u bytes", tamanio);
+
+    t_paquete* respuesta = crear_paquete(RESPONSE_MS_READ);
+    agregar_a_paquete(respuesta, dir_leidas, tamanio);
+    enviar_paquete(respuesta, socket_cliente);  
+    eliminar_paquete(respuesta);
+    free(dir_leidas);
+}
+
+void manejar_write(t_memory_stick* ms, int socket_cliente, t_list* paquete){
+    uint32_t direccion = *(uint32_t*) list_get(paquete, 1);
+    uint32_t tamanio = *(uint32_t*) list_get(paquete, 2);
+    void* datos = list_get(paquete, 3);
+
+    usleep(ms->memory_delay * 1000); // Simula el delay de la memoria
+
+    if(direccion + tamanio > ms->tamanio){
+        log_error(ms->logger, "Escritura fuera de rango: dir=%u tam=%u tamanio de ms=%u", direccion, tamanio, ms->tamanio);
+    }//TODO considerar un codOp de error
+
+    memcpy(ms->memory + direccion, datos, tamanio);
+
+    log_info(ms->logger, "## Escritura de %u bytes", tamanio);
+
+    t_paquete* respuesta = crear_paquete(RESPONSE_MS_WRITE_OK);
+    enviar_paquete(respuesta, socket_cliente);  
+    eliminar_paquete(respuesta);
 }
