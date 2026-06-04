@@ -92,7 +92,8 @@ Instruccion fetch(t_cpu* cpu);
 void decode_execute(t_cpu* cpu, Instruccion* inst);
 void enviar_contexto_a_km(t_cpu* cpu);
 void notificar_desalojo(t_cpu* cpu, int motivo);
-int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_log * log);
+int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu);
+void mandarMensaje(op_code codOP, int socket,const char* message, ...);
 
 uint8_t*  getRegistro(t_cpu* cpu, char* nombre);
 uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);

@@ -65,15 +65,27 @@ t_cpu* inicializarCpu(int argc, char* argv[])
 
     return cpu;
 }
-int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_log *log){
+void mandarMensaje(op_code codOP, int socket,const char* message, ...){
+    t_paquete* paquete = crear_paquete(codOP);
+    enviar_paquete(paquete, socket);
+    eliminar_paquete(paquete);
+
+    log_info(cpu->logger, message, args);
+}
+int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu){
     int socket = crear_conexion(ip,puerto);
     if (socket == -1) {
-        log_error(log, "No pude conectarme al %s",modulo); return EXIT_FAILURE;
+        log_error(cpu->logger, "No pude conectarme al %s",modulo); return EXIT_FAILURE;
     }
     t_paquete* paquete = crear_paquete(codOP);
     enviar_paquete(paquete, socket);
     eliminar_paquete(paquete);
-    log_info(log, "Handshake enviado al %s", modulo);
+    log_info(cpu->logger, "Handshake enviado al %s", modulo);
+    
+    t_paquete* paqueteID = crear_paquete(CPU_ID);
+    agregar_a_paquete(paqueteID,&(cpu->idCpu), sizeof(int));
+    enviar_paquete(paqueteID, socket);
+    eliminar_paquete(paqueteID);
     return socket;
 }
 void verificar_cpu(t_cpu* cpu)
