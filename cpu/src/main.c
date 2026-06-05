@@ -1,36 +1,45 @@
+
 #include <commons/config.h>
+#include <pthread.h>
 #include "cpu.h"
-int main(int argc, char* argv[]) {
-    
-    // validarArgumentos(argv);
-    t_cpu* cpuInit = inicializarCpu( argc,argv);
 
-
-    //conexion con el kernel
-
-    int socketScheduler = crearConexion(cpuInit->ipScheduler, cpuInit->puertoScheduler,cpuInit->logger);
-    if(socketScheduler != -1){
-        log_debug(cpuInit->logger, "kernel Scheduler conectado");
-        comunicarse_con_conexion(cpuInit, socketScheduler, "Kernel Scheduler", CPU_KS_HANDSHAKE);
-    }
-    
-        int socketKernelMemory = crearConexion(cpuInit->ipKernelMemory, cpuInit->puertoKernelMemory,cpuInit->logger);
-    if(socketKernelMemory != -1){
-        log_debug(cpuInit->logger, "kernel Memory conectado");
-        comunicarse_con_conexion(cpuInit, socketKernelMemory, "Kernel Memory", CPU_KM_HANDSHAKE);
+int main(int argc, char* argv[])
+{
+    if (argc != 3) {
+        printf("Uso: ./bin/cpu [config] [id_cpu]\n");
+        return EXIT_FAILURE;
     }
 
-    int socketMemory = crearConexion(cpuInit->ipMemory, cpuInit->puertoMemory,cpuInit->logger);
-    if(socketMemory != -1){
-        log_debug(cpuInit->logger, "Memory conectado");
-        comunicarse_con_conexion(cpuInit, socketMemory, "Memory Stick", CPU_MS_HANDSHAKE);
-    }
+    t_cpu* cpu = inicializarCpu(argc, argv);
+    verificar_cpu(cpu);
 
-    // log_debug(logger, sizeof(argv));
+    // Conectar al Scheduler
+    cpu->socket_scheduler = iniciarlizarConexion(cpu->ipScheduler, cpu->puertoScheduler, "modulo scheduler",CPU_KS_HANDSHAKE, cpu->logger);
+    t_paquete* paqueteID = crear_paquete(CPU_ID);
+    agregar_a_paquete(paqueteID,&(cpu->idCpu), sizeof(int));
+    enviar_paquete(paqueteID, cpu->socket_scheduler);
+    eliminar_paquete(paqueteID);
+    log_info(cpu->logger, "ID enviado de la cpu enviado ");
+
+
+    // Conectar a KernelMemory
+    cpu->socket_kernel_memory = iniciarlizarConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, "modulo Memory",CPU_KM_HANDSHAKE, cpu->logger);
 
 
 
-    
+    // conectar con memory stick
 
+
+
+    // Lanzar hilos
+    pthread_t th_scheduler, th_ciclo;
+
+    pthread_create(&th_scheduler, NULL, hilo_scheduler, cpu);
+    pthread_create(&th_ciclo,     NULL, hilo_ciclo_cpu, cpu);
+
+    pthread_detach(th_scheduler);
+    pthread_join(th_ciclo, NULL);
+
+    log_info(cpu->logger, "CPU finalizada");
     return 0;
 }

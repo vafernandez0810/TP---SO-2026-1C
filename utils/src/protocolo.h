@@ -61,6 +61,8 @@ typedef enum
 
     // KERNEL MEMORY -> KERNEL SCHEDULER
     KM_CONTEXT_OK,
+    KM_MEM_DISPO,
+    KM_BSOD,
 
     //MS
     MS_READ,

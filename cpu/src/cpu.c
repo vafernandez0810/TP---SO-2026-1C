@@ -1,89 +1,392 @@
 #include "cpu.h"
+#include <string.h>
+#include <stdlib.h>
 
-t_cpu *  inicializarCpu(int argc, char* argv[]){
-    t_cpu * cpuInit = malloc(sizeof(t_cpu));
-
-    cpuInit->config =  config_create(argv[1]);
-    cpuInit->logLevel = config_get_string_value(cpuInit->config, "LOG_LEVEL");
-    cpuInit->ipScheduler = config_get_string_value(cpuInit->config, "IP_SCHEDULER");
-    cpuInit->puertoScheduler = config_get_string_value(cpuInit->config, "PUERTO_SCHEDULER");
-
-    cpuInit->ipKernelMemory = config_get_string_value(cpuInit->config, "IP_KERNEL_MEMORY");
-    cpuInit->puertoKernelMemory = config_get_string_value(cpuInit->config, "PUERTO_KERNEL_MEMORY");
-
-    cpuInit->ipMemory = config_get_string_value(cpuInit->config, "IP_MEMORY");
-    cpuInit->puertoMemory = config_get_string_value(cpuInit->config, "PUERTO_MEMORY");
-
-
-    char buffer[50] = "Cpu_";
-    strcat(buffer, argv[2]);
-    strcat(buffer, "_log.log");
-    cpuInit->logger= log_create (buffer, "[CPU]", 1, logLevelFromString(cpuInit->logLevel));
-    log_debug(cpuInit->logger, "CPU INICIANDO...");
-
-    
-
+instr_handler tabla[TOTAL_ENUM] = {
+    [NOOP]         = op_noop,
+    [SET]          = op_set,
+    [SUM]          = op_sum,
+    [SUB]          = op_sub,
+    [JNZ]          = op_jnz,
+    [COPY_MEM]     = op_copy_memory,
+    [MOV_IN]       = op_mov_in,
+    [MOV_OUT]      = op_mov_out,
+    [MUTEX_CREATE] = op_mutex_create,
+    [MUTEX_LOCK]   = op_mutex_lock,
+    [MUTEX_UNLOCK] = op_mutex_unlock,
+    [MEM_ALLOC]    = op_mem_alloc,
+    [MEM_FREE]     = op_mem_free,
+    [SLEEP]        = op_sleep,
+    [STDOUT]       = op_stdout,
+    [STDIN]        = op_stdin,
+    [EXIT]         = op_exit,
+};
 
 
-    return cpuInit;
-}
-
-
-int crearConexion(char *ip, char* puerto,t_log* logger){
-    int socket = crear_conexion(ip, puerto);
-    
-    if(socket ==-1){
-        log_debug(logger, "Error al conectar");
-        int count= 0;
-        while (count <=3 || socket != -1 )
-        {
-           socket = crear_conexion(ip, puerto);
-           if(socket != -1) break; //validacion extra por si no rompe el ciclo cuano encuentra una conexion 
-           log_debug(logger, "Error al conectar");
-           sleep(2);
-           count++;
-        }
-    }
-    
-    return socket;
-}
-
-void comunicarse_con_conexion(t_cpu* cpu,int socket, char* modulo, op_code codOp)
+t_cpu* inicializarCpu(int argc, char* argv[])
 {
+    t_cpu* cpu = malloc(sizeof(t_cpu));
 
-    t_paquete* paquete = crear_paquete(codOp);
+    cpu->config             = config_create(argv[1]);
+    cpu->logLevel           = config_get_string_value(cpu->config, "LOG_LEVEL");
+    cpu->ipScheduler        = config_get_string_value(cpu->config, "IP_SCHEDULER");
+    cpu->puertoScheduler    = config_get_string_value(cpu->config, "PUERTO_SCHEDULER");
+    cpu->ipKernelMemory     = config_get_string_value(cpu->config, "IP_KERNEL_MEMORY");
+    cpu->puertoKernelMemory = config_get_string_value(cpu->config, "PUERTO_KERNEL_MEMORY");
+    cpu->ipMemory           = config_get_string_value(cpu->config, "IP_MEMORY");
+    cpu->puertoMemory       = config_get_string_value(cpu->config, "PUERTO_MEMORY");
+    cpu->idCpu              = atoi(argv[2]);
+
+    cpu->contexto              = NULL;
+    cpu->pid_proceso           = -1;
+    cpu->ejecutando            = false;
+
+    // Estado inicial: sin proceso, sin interrupción
+    cpu->hay_proceso           = false;
+    cpu->interrupcion_pendiente = false;
+    cpu->pid_interrumpido      = -1;
+    cpu->motivo_interrupcion   = -1;
+
+    // Mutex e inicialización de variable de condición
+    // Ninguno arranca bloqueado — el estado se maneja con los bool
+    pthread_mutex_init(&cpu->mutex_proceso,      NULL);
+    pthread_cond_init (&cpu->cond_proceso,       NULL);
+    pthread_mutex_init(&cpu->mutex_interrupcion, NULL);
+
+    char buffer[64];
+    snprintf(buffer, sizeof(buffer), "Cpu_%s_log.log", argv[2]);
+    cpu->logger = log_create(buffer, "[CPU]", 1, logLevelFromString(cpu->logLevel));
+    log_debug(cpu->logger, "CPU %d INICIANDO...", cpu->idCpu);
+
+    return cpu;
+}
+int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_log *log){
+    int socket = crear_conexion(ip,puerto);
+    if (socket == -1) {
+        log_error(log, "No pude conectarme al %s",modulo); return EXIT_FAILURE;
+    }
+    t_paquete* paquete = crear_paquete(codOP);
     enviar_paquete(paquete, socket);
     eliminar_paquete(paquete);
-    log_info(cpu->logger, "HNDSHAKE enviado");
+    log_info(log, "Handshake enviado al %s", modulo);
+    return socket;
+}
+void verificar_cpu(t_cpu* cpu)
+{
+    log_info(cpu->logger, "CPU %d lista", cpu->idCpu);
+    log_info(cpu->logger, "Scheduler:    %s:%s", cpu->ipScheduler,
+             cpu->puertoScheduler);
+    log_info(cpu->logger, "KernelMemory: %s:%s", cpu->ipKernelMemory,
+             cpu->puertoKernelMemory);
+}
 
-    while(1)
-    {
-        log_info(cpu->logger, "Esperando Respuesta...");
+// ─────────────────────────────────────────────────────────────
+// HILO 1 — SCHEDULER
+// Escucha siempre. Recibe PID o interrupción.
+// ─────────────────────────────────────────────────────────────
+void* hilo_scheduler(void* arg)
+{
+    t_cpu* cpu = (t_cpu*) arg;
 
-        t_list* respuesta = recibir_paquete(socket);
+    while (1) {
+        t_list* paquete = recibir_paquete(cpu->socket_scheduler);
 
-        if (respuesta == NULL) {
-            log_error(cpu->logger, "Se perdió la conexión con %s", modulo);
+        if (paquete == NULL) {
+            log_error(cpu->logger, "[HILO1] Perdí conexión con el Scheduler");
             break;
         }
 
-        int codOp = *(int*)list_get(respuesta,0);
+        int codOp = *(int*) list_get(paquete, 0);
 
-        switch(codOp)
-        {
+        switch (codOp) {
+
+            case EXEC_PROCESS: {
+                int pid = *(int*) list_get(paquete, 1);
+                list_destroy_and_destroy_elements(paquete, free);
+
+                // Escribir PID y señalizar al Hilo 2
+                // Todo bajo el mismo mutex para que Hilo 2
+                // nunca vea hay_proceso=true con pid_proceso=-1
+                pthread_mutex_lock(&cpu->mutex_proceso);
+                cpu->pid_proceso = pid;
+                cpu->hay_proceso = true;
+                pthread_cond_signal(&cpu->cond_proceso);
+                pthread_mutex_unlock(&cpu->mutex_proceso);
+
+                log_info(cpu->logger, "[HILO1] Nuevo proceso PID=%d", pid);
+                break;
+            }
+
+            case INTERRUPCION: {
+                int pid    = *(int*) list_get(paquete, 1);
+                int motivo = *(int*) list_get(paquete, 2);
+                list_destroy_and_destroy_elements(paquete, free);
+
+                // Escribir los tres campos como unidad atómica
+                // Si ya había una interrupción pendiente la sobreescribimos
+                // (el Hilo 2 todavía no la procesó, pero la nueva tiene prioridad)
+                pthread_mutex_lock(&cpu->mutex_interrupcion);
+                cpu->interrupcion_pendiente = true;
+                cpu->pid_interrumpido       = pid;
+                cpu->motivo_interrupcion    = motivo;
+                pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+                log_info(cpu->logger, "[HILO1] Interrupción PID=%d motivo=%d",
+                         pid, motivo);
+                break;
+            }
+
             case PEDIDO_DESCONEXION:
-
-                log_info(cpu->logger, "%s me pide desconectarme, un saludo", modulo);
-                return;
+                log_info(cpu->logger, "[HILO1] Scheduler pidió desconexión");
+                list_destroy_and_destroy_elements(paquete, free);
+                return NULL;
 
             default:
-                log_info(cpu->logger, "A %d no lo conozco, me las tomo", codOp); 
-                return;   
+                log_info(cpu->logger, "[HILO1] op_code %d desconocido", codOp);
+                list_destroy_and_destroy_elements(paquete, free);
+                break;
         }
-
-        list_destroy_and_destroy_elements(respuesta, free);
-
     }
 
-    liberar_conexion(socket);
-};
+    return NULL;
+}
+
+// ─────────────────────────────────────────────────────────────
+// HILO 2 — CICLO CPU
+// Se activa cuando mutex_proceso se libera.
+// Antes de cada instrucción verifica mutex_interrupcion.
+// ─────────────────────────────────────────────────────────────
+void* hilo_ciclo_cpu(void* arg)
+{
+    t_cpu* cpu = (t_cpu*) arg;
+
+    while (1) {
+
+        // ── Esperar nuevo proceso ─────────────────────────────
+        // pthread_cond_wait libera el mutex mientras espera
+        // y lo retoma cuando cond_proceso es señalizada.
+        // El while interno protege contra spurious wakeups
+        // (despertares falsos que POSIX permite)
+        pthread_mutex_lock(&cpu->mutex_proceso);
+        while (!cpu->hay_proceso)
+            pthread_cond_wait(&cpu->cond_proceso, &cpu->mutex_proceso);
+        cpu->hay_proceso = false;
+        int pid_actual = cpu->pid_proceso; // copia local para usar sin mutex
+        pthread_mutex_unlock(&cpu->mutex_proceso);
+
+        log_info(cpu->logger, "[HILO2] Ejecutando PID=%d", pid_actual);
+
+        // ── Pedir contexto a KernelMemory ─────────────────────
+        t_paquete* req = crear_paquete(KM_GET_CONTEXTO);
+        agregar_a_paquete(req, &pid_actual, sizeof(int));
+        enviar_paquete(req, cpu->socket_kernel_memory);
+        eliminar_paquete(req);
+
+        t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+        if (resp == NULL) {
+            log_error(cpu->logger, "[HILO2] Error pidiendo contexto");
+            break;
+        }
+
+        int cod = *(int*) list_get(resp, 0);
+        if (cod != KM_RESPONSE_CONTEXTO) {
+            log_error(cpu->logger, "[HILO2] Respuesta inesperada de KM: %d", cod);
+            list_destroy_and_destroy_elements(resp, free);
+            break;
+        }
+
+        if (cpu->contexto != NULL) free(cpu->contexto);
+        cpu->contexto = deserializar_contexto(list_get(resp, 1));
+        list_destroy_and_destroy_elements(resp, free);
+
+        log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d",
+                 cpu->contexto->pc);
+
+        // ── Ciclo de instrucción ──────────────────────────────
+        cpu->ejecutando = true;
+
+        while (cpu->ejecutando) {
+
+            // CHECK INTERRUPT — antes de fetchear
+            // Lectura atómica de los tres campos bajo mutex
+            pthread_mutex_lock(&cpu->mutex_interrupcion);
+            bool hay_int  = cpu->interrupcion_pendiente;
+            int  pid_int  = cpu->pid_interrumpido;
+            int  mot_int  = cpu->motivo_interrupcion;
+            pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+            if (hay_int) {
+                if (pid_int == pid_actual) {
+                    // La interrupción es para este proceso → desalojar
+                    log_info(cpu->logger,
+                             "[HILO2] Interrupción PID=%d motivo=%d",
+                             pid_actual, mot_int);
+
+                    enviar_contexto_a_km(cpu);
+                    notificar_desalojo(cpu, mot_int);
+
+                    // Limpiar el flag bajo mutex
+                    pthread_mutex_lock(&cpu->mutex_interrupcion);
+                    cpu->interrupcion_pendiente = false;
+                    cpu->pid_interrumpido       = -1;
+                    cpu->motivo_interrupcion    = -1;
+                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+                    cpu->ejecutando = false;
+                    break;
+
+                } else {
+                    // La interrupción es para otro PID → descartarla
+                    log_info(cpu->logger,
+                             "[HILO2] Interrupción descartada (era para PID=%d)",
+                             pid_int);
+
+                    pthread_mutex_lock(&cpu->mutex_interrupcion);
+                    cpu->interrupcion_pendiente = false;
+                    cpu->pid_interrumpido       = -1;
+                    cpu->motivo_interrupcion    = -1;
+                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
+                }
+            }
+
+            // FETCH
+            Instruccion inst = fetch(cpu);
+            if (inst.op == TOTAL_ENUM) {
+                log_error(cpu->logger, "[HILO2] Instrucción inválida");
+                cpu->ejecutando = false;
+                break;
+            }
+
+            // DECODE + EXECUTE
+            decode_execute(cpu, &inst);
+
+            if (inst.val1) free(inst.val1);
+            if (inst.val2) free(inst.val2);
+        }
+
+        log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
+        cpu->pid_proceso = -1;
+        if (cpu->contexto != NULL) {
+            free(cpu->contexto);
+            cpu->contexto = NULL;
+        }
+    }
+
+    return NULL;
+}
+
+
+Instruccion fetch(t_cpu* cpu)
+{
+    Instruccion inst = { .op = TOTAL_ENUM, .val1 = NULL, .val2 = NULL };
+
+    t_paquete* p = crear_paquete(KM_FETCH_INSTRUCTION);
+    agregar_a_paquete(p, &cpu->pid_proceso,  sizeof(int));
+    agregar_a_paquete(p, &cpu->contexto->pc, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_kernel_memory);
+    eliminar_paquete(p);
+
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp == NULL) {
+        log_error(cpu->logger, "[FETCH] Sin respuesta de KM");
+        return inst;
+    }
+
+    int codOp = *(int*) list_get(resp, 0);
+    if (codOp == KM_RESPONSE_INTRUCTION) {
+        char*  linea  = (char*) list_get(resp, 1);
+        char** tokens = string_split(linea, " ");
+
+        log_info(cpu->logger, "## PID: %d - Instrucción: %s - PC: %d",
+                 cpu->pid_proceso, linea, cpu->contexto->pc);
+        inst.op   = parsear_operacion(tokens[0]);
+
+        if(string_array_size(tokens) > 1 ){
+            inst.val1 = (tokens[1] != NULL) ? strdup(tokens[1]) : NULL;
+            inst.val2 = (tokens[2] != NULL) ? strdup(tokens[2]) : NULL;
+        }else{
+            inst.val1 = NULL;
+            inst.val2 = NULL;
+        }
+        for (int i = 0; tokens[i] != NULL; i++) free(tokens[i]);
+        free(tokens);
+    } else {
+        log_error(cpu->logger, "[FETCH] op_code inesperado: %d", codOp);
+    }
+
+    list_destroy_and_destroy_elements(resp, free);
+    return inst;
+}
+
+
+
+
+
+void decode_execute(t_cpu* cpu, Instruccion* inst)
+{
+    instr_handler fn = tabla[inst->op];
+    if (fn != NULL)
+        fn(cpu, inst);
+    else
+        log_error(cpu->logger, "[EXECUTE] Handler no definido op=%d", inst->op);
+}
+
+
+void enviar_contexto_a_km(t_cpu* cpu)
+{
+    t_buffer* buf = serializar_contexto(cpu->contexto);
+
+    t_paquete* p = crear_paquete(KM_SET_CONTEXTO);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, buf->stream, buf->size);
+    enviar_paquete(p, cpu->socket_kernel_memory);
+    eliminar_paquete(p);
+    liberar_buffer_contexto(buf);
+
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp != NULL)
+        list_destroy_and_destroy_elements(resp, free);
+}
+
+
+void notificar_desalojo(t_cpu* cpu, int motivo)
+{
+    op_code cod;
+    switch (motivo) {
+        case MOTIVO_IO:         cod = CPU_BLOQUEADO_IO; break;
+        case MOTIVO_EXIT:       cod = EXIT_PROCESS;   break;
+        default:                cod = CPU_DESALOJO;     break;
+    }
+
+    t_paquete* p = crear_paquete(cod);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, &motivo,           sizeof(int));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    log_info(cpu->logger, "[CPU] PID=%d devuelto al Scheduler motivo=%d",cpu->pid_proceso, motivo);
+}
+
+InstOperacion parsear_operacion(char* str)
+{
+    if (strcmp(str, "NOOP") == 0) return NOOP;
+    if (strcmp(str, "SET") == 0) return SET;
+    if (strcmp(str, "SUM") == 0) return SUM;
+    if (strcmp(str, "SUB") == 0) return SUB;
+    if (strcmp(str, "JNZ") == 0) return JNZ;
+    if (strcmp(str, "COPY_MEM") == 0) return COPY_MEM;
+    if (strcmp(str, "MOV_IN") == 0) return MOV_IN;
+    if (strcmp(str, "MOV_OUT") == 0) return MOV_OUT;
+    if (strcmp(str, "MUTEX_CREATE") == 0) return MUTEX_CREATE;
+    if (strcmp(str, "MUTEX_LOCK") == 0) return MUTEX_LOCK;
+    if (strcmp(str, "MUTEX_UNLOCK") == 0) return MUTEX_UNLOCK;
+    if (strcmp(str, "MEM_ALLOC") == 0) return MEM_ALLOC;
+    if (strcmp(str, "MEM_FREE")== 0) return MEM_FREE;
+    if (strcmp(str, "SLEEP") == 0) return SLEEP;
+    if (strcmp(str, "STDOUT") == 0) return STDOUT;
+    if (strcmp(str, "STDIN") == 0) return STDIN;
+    if (strcmp(str, "EXIT") == 0) return EXIT;
+    return TOTAL_ENUM;
+}
+
+//mmu
