@@ -65,13 +65,7 @@ t_cpu* inicializarCpu(int argc, char* argv[])
 
     return cpu;
 }
-void mandarMensaje(op_code codOP, int socket,const char* message, ...){
-    t_paquete* paquete = crear_paquete(codOP);
-    enviar_paquete(paquete, socket);
-    eliminar_paquete(paquete);
 
-    log_info(cpu->logger, message, args);
-}
 int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu){
     int socket = crear_conexion(ip,puerto);
     if (socket == -1) {
@@ -413,6 +407,7 @@ InstOperacion parsear_operacion(char* str)
 
 //mmu
 
-void traductor_de_direcciones(int direccionLogica, int tamañoMaximo ){
-
+void traductor_de_direcciones(int direccionLogica, int tamañoMaximo, t_cpu* cpu ){
+    // debo buscar la pagina en la tabla de segmentos
+    
 }

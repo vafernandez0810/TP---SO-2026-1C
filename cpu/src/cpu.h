@@ -93,7 +93,6 @@ void decode_execute(t_cpu* cpu, Instruccion* inst);
 void enviar_contexto_a_km(t_cpu* cpu);
 void notificar_desalojo(t_cpu* cpu, int motivo);
 int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu);
-void mandarMensaje(op_code codOP, int socket,const char* message, ...);
 
 uint8_t*  getRegistro(t_cpu* cpu, char* nombre);
 uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);
@@ -101,6 +100,7 @@ uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);
 void* hilo_scheduler (void* arg);
 void* hilo_ciclo_cpu (void* arg);
 char * parsear_operacion_to_str(InstOperacion* opCode);
+void traductor_de_direcciones(int direccionLogica, int tamañoMaximo, t_cpu* cpu );
 
 void op_noop        (t_cpu*, Instruccion*);
 void op_set         (t_cpu*, Instruccion*);
