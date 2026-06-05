@@ -171,7 +171,7 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
-
+            //creo q hay q darlo de baja
             case KM_FREE_SPACE_QUERY:
                 log_info(km->logger, "KM_FREE_SPACE_QUERY recibido");
                 manejar_free_space_query(km, socket_cliente, paquete);
@@ -185,14 +185,16 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
     }
 }
 
+/* Creo que el Ks nunca pide cuanto hay de mem, el KM le notifica a el
 void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    /* mock: retorna un valor fijo de espacio libre */
+    //mock: retorna un valor fijo de espacio libre 
     uint32_t espacio_libre = 999999;
     t_paquete *resp = crear_paquete(KM_RESPONSE_FREE_SPACE);
     agregar_a_paquete(resp, &espacio_libre, sizeof(uint32_t));
     enviar_paquete(resp, socket_cliente);
     eliminar_paquete(resp);
 }
+*/
 
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     int pid = *(int*) list_get(paquete,1);
