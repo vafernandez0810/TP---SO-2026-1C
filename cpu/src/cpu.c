@@ -130,7 +130,7 @@ void* hilo_scheduler(void* arg)
 
             case INTERRUPCION: {
                 int pid    = *(int*) list_get(paquete, 1);
-                int motivo = *(int*) list_get(paquete, 2);
+                int motivo = *(int*) list_get(paquete, 2);// eliminar 
                 list_destroy_and_destroy_elements(paquete, free);
 
                 // Escribir los tres campos como unidad atómica
@@ -229,9 +229,7 @@ void* hilo_ciclo_cpu(void* arg)
             if (hay_int) {
                 if (pid_int == pid_actual) {
                     // La interrupción es para este proceso → desalojar
-                    log_info(cpu->logger,
-                             "[HILO2] Interrupción PID=%d motivo=%d",
-                             pid_actual, mot_int);
+                    log_info(cpu->logger,"## Interrupción recibida");
 
                     enviar_contexto_a_km(cpu);
                     notificar_desalojo(cpu, mot_int);
@@ -247,6 +245,7 @@ void* hilo_ciclo_cpu(void* arg)
                     break;
 
                 } else {
+                    //CHEQUEAR EN CASO DE QUE NO COINCIDA EL PID CON EL DEL PROCESO ACTUAL
                     // La interrupción es para otro PID → descartarla
                     log_info(cpu->logger,
                              "[HILO2] Interrupción descartada (era para PID=%d)",
@@ -365,16 +364,16 @@ void enviar_contexto_a_km(t_cpu* cpu)
 }
 
 
-void notificar_desalojo(t_cpu* cpu, int motivo)
+void notificar_desalojo(t_cpu* cpu)
 {
-    op_code cod;
-    switch (motivo) {
-        case MOTIVO_IO:         cod = CPU_BLOQUEADO_IO; break;
-        case MOTIVO_EXIT:       cod = EXIT_PROCESS;   break;
-        default:                cod = CPU_DESALOJO;     break;
-    }
+    // op_code cod;
+    // switch (motivo) {
+    //     case MOTIVO_IO:         cod = CPU_BLOQUEADO_IO; break;
+    //     case MOTIVO_EXIT:       cod = EXIT_PROCESS;   break;
+    //     default:                cod = CPU_DESALOJO;     break;
+    // }
 
-    t_paquete* p = crear_paquete(cod);
+    t_paquete* p = crear_paquete(CPU_LIBRE);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, &motivo,           sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);
@@ -407,7 +406,11 @@ InstOperacion parsear_operacion(char* str)
 
 //mmu
 
-void traductor_de_direcciones(int direccionLogica, int tamañoMaximo, t_cpu* cpu ){
+void traductor_de_direcciones(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
     // debo buscar la pagina en la tabla de segmentos
     
+    int numSegmento = (int)( direccionLogica / tamanioMaximo);
+    int desplazamiento = direccionLogica % tamanioMaximo;
+    int base[2];
+    int direccionFisica =  base[numSegmento] +desplazamiento; 
 }
