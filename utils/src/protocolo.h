@@ -6,6 +6,26 @@
 
 typedef enum
 {
+     //INSTRUCCIONES
+    NOOP,
+    SET,
+    SUM,
+    SUB,
+    JNZ,
+    COPY_MEM,
+    MOV_IN,
+    MOV_OUT,
+    MUTEX_CREATE,
+    MUTEX_LOCK,
+    MUTEX_UNLOCK,
+    MEM_ALLOC,
+    MEM_FREE,
+    SLEEP,
+    STDOUT,
+    STDIN,
+    EXIT,
+    TOTAL_ENUM,
+
     // I/O -> KERNEL SCHEDULER
     IO_HANDSHAKE,
     IO_REQUEST,
@@ -31,7 +51,8 @@ typedef enum
     //MUTEX_LOCK,
     //MUTEX_UNLOCK,
     EXIT_PROCESS,
-    
+
+   
     MOTIVO_IO, // Hay que eliminarla pero cpu la usa 
     MOTIVO_EXIT, // Hay que eliminarla pero cpu la usa
     CPU_BLOQUEADO_IO, // Hay que eliminarla pero cpu la usa
