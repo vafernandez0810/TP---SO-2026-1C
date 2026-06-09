@@ -29,6 +29,12 @@ extern pthread_mutex_t mutex_cola_exit;
 
 extern sem_t sem_procesos_en_ready;
 
+extern t_list* lista_mutexes;
+extern pthread_mutex_t mutex_lista_mutexes;
+
+extern t_list* lista_procesos_global;
+extern pthread_mutex_t mutex_lista_procesos_global;
+
 // ***ESTRUCTURAS***
 typedef struct {
     t_log*    logger;         
@@ -71,8 +77,8 @@ typedef struct {
     t_estado estado;               
     
     // --- Planificación ---
-    int prioridad;            
-    int prioridad_dinamica;    
+    int prioridad_original; // La prioridad con la que nace
+    int prioridad_actual;   
     
     // --- Ejecución ---
     int socket_cpu;                
@@ -81,8 +87,15 @@ typedef struct {
     char* path_script;
     // --- Bloqueos e IO ---
     char* recurso_esperado;        
-    int tiempo_ingreso_block;     
+    int tiempo_ingreso_block;
+    pthread_mutex_t mutex_pcb;    
 } t_pcb;
+
+typedef struct {
+    char* nombre;
+    int pid_duenio;          // -1 si está libre
+    t_list* cola_bloqueados; // La sala de espera FIFO
+} t_mutex_tp;
 
 typedef struct {
     int id_cpu;             
@@ -116,6 +129,8 @@ t_pcb* obtener_siguiente_pcb_fifo(t_list* cola_especifica, pthread_mutex_t* mute
 t_cpu* despachar_pcb_a_cpu(t_pcb* pcb_a_ejecutar, t_kernel_scheduler* ks);
 void* hilo_timer_quantum(void* arg);
 void iniciar_hilo_quantum(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
+t_mutex_tp* buscar_mutex_por_nombre(char* nombre);
+t_pcb* buscar_pcb_por_pid(int pid);
 
 
 #endif
