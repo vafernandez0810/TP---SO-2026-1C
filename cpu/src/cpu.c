@@ -232,7 +232,7 @@ void* hilo_ciclo_cpu(void* arg)
                     log_info(cpu->logger,"## Interrupción recibida");
 
                     enviar_contexto_a_km(cpu);
-                    notificar_desalojo(cpu, mot_int);
+                    notificar_desalojo(cpu, CPU_LIBRE);
 
                     // Limpiar el flag bajo mutex
                     pthread_mutex_lock(&cpu->mutex_interrupcion);
@@ -364,7 +364,7 @@ void enviar_contexto_a_km(t_cpu* cpu)
 }
 
 
-void notificar_desalojo(t_cpu* cpu)
+void notificar_desalojo(t_cpu* cpu, op_code codOP)
 {
     // op_code cod;
     // switch (motivo) {
@@ -373,7 +373,7 @@ void notificar_desalojo(t_cpu* cpu)
     //     default:                cod = CPU_DESALOJO;     break;
     // }
 
-    t_paquete* p = crear_paquete(CPU_LIBRE);
+    t_paquete* p = crear_paquete(codOP);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, &motivo,           sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);

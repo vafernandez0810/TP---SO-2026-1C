@@ -91,7 +91,7 @@ InstOperacion parsear_operacion(char* str);
 Instruccion fetch(t_cpu* cpu);
 void decode_execute(t_cpu* cpu, Instruccion* inst);
 void enviar_contexto_a_km(t_cpu* cpu);
-void notificar_desalojo(t_cpu* cpu, int motivo);
+void notificar_desalojo(t_cpu* cpu);
 int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu);
 
 uint8_t*  getRegistro(t_cpu* cpu, char* nombre);
