@@ -227,7 +227,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 break;
             }
 
-            case KM_DESALOJO_QUANTUM:
+            case CPU_LIBRE:
             {
                 
                 t_pcb* pcb_desalojado = nuevo_cpu->pcb_actual;
@@ -247,7 +247,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_unlock(&mutex_cola_ready);
                 pthread_mutex_unlock(&mutex_lista_cpu);
 
-                log_info(ks->logger, "## (%d) - Desalojado por fin de quantum", nuevo_cpu->id_cpu);
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_desalojado->pid);
 
                
@@ -545,12 +544,13 @@ void* hilo_timer_quantum(void* arg)
     
     if (args->cpu_asignada->pcb_actual != NULL && args->cpu_asignada->pcb_actual->pid == args->pid_a_controlar) 
     {
-        log_info(args->ks->logger, "Fin de Quantum para PID %d. Desalojando CPU %d...", 
-                 args->pid_a_controlar, args->cpu_asignada->id_cpu);
-        
-        t_paquete* paq_interrupcion = crear_paquete(INTERRUPCION_FIN_QUANTUM); 
+        int pid = args->pid_a_controlar;
+        t_paquete* paq_interrupcion = crear_paquete(INTERRUPCION);
+        agregar_a_paquete(paq_interrupcion, pid, sizeof(int)); 
         enviar_paquete(paq_interrupcion, args->cpu_asignada->socket);
         eliminar_paquete(paq_interrupcion);
+
+        log_info(args->ks->logger, "## (%d) - Desalojado por fin de quantum", args->pid_a_controlar);
     } 
     
     pthread_mutex_unlock(&mutex_lista_cpu);
