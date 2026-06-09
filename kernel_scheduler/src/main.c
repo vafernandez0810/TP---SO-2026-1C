@@ -15,12 +15,16 @@ pthread_mutex_t mutex_cola_new;
 pthread_mutex_t mutex_cola_ready;
 pthread_mutex_t mutex_cola_exit;
 pthread_mutex_t mutex_comunicacion_memory;
+pthread_mutex_t mutex_lista_mutexes;
+pthread_mutex_t mutex_lista_procesos_global;
 
 // LISTAS:
 t_list* lista_cpu;
 t_list* cola_new;
 t_list* cola_ready;
 t_list* cola_exit;
+t_list* lista_mutexes;
+t_list* lista_procesos_global;
 
 
 // CONTADORES:
@@ -34,10 +38,12 @@ int main(int argc, char* argv[]) {
     sem_init(&sem_procesos_en_new,0,0);
 
     // INICIALIZAR LISTAS:
-    lista_cpu = list_create();
-    cola_new = list_create();
-    cola_ready = list_create();
-    cola_exit = list_create();
+    lista_cpu             = list_create();
+    cola_new              = list_create();
+    cola_ready            = list_create();
+    cola_exit             = list_create();
+    lista_mutexes         = list_create();
+    lista_procesos_global = list_create();
 
     // Verifica que lo inicien con los valor correspondientes
     if (argc != 3) {

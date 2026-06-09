@@ -181,9 +181,10 @@ void atender_cpu(t_atender_cliente_args* args)
                 list_add(lista_cpu, nuevo_cpu);
                 pthread_mutex_unlock(&mutex_lista_cpu);
             
+                log_info(ks->logger, "CPU %d registrada y lista para trabajar", nuevo_cpu->id_cpu);
+                
                 sem_post(&sem_cpu_libre);
                 
-                log_info(ks->logger, "CPU %d registrada y lista para trabajar", nuevo_cpu->id_cpu);
                 break;
             }
 
@@ -207,9 +208,11 @@ void atender_cpu(t_atender_cliente_args* args)
                 }
 
                 pthread_mutex_lock(&mutex_cola_exit);
+                pthread_mutex_lock(&pcb_terminado->mutex_pcb);
                 pcb_terminado->estado = ESTADO_EXIT;
                 list_add(cola_exit, pcb_terminado);
                 pthread_mutex_unlock(&mutex_cola_exit);
+                pthread_mutex_unlock(&pcb_terminado->mutex_pcb);
 
                 
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pcb_terminado->pid);
@@ -239,6 +242,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 pthread_mutex_lock(&mutex_lista_cpu);
                 pthread_mutex_lock(&mutex_cola_ready);
+                pthread_mutex_lock(&pcb_desalojado->mutex_pcb);
 
                 nuevo_cpu->pcb_actual = NULL;
                 pcb_desalojado->estado = ESTADO_READY;
@@ -246,6 +250,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 pthread_mutex_unlock(&mutex_cola_ready);
                 pthread_mutex_unlock(&mutex_lista_cpu);
+                pthread_mutex_unlock(&pcb_desalojado->mutex_pcb);
 
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_desalojado->pid);
 
@@ -256,6 +261,99 @@ void atender_cpu(t_atender_cliente_args* args)
                 break;
             }
 
+            // NO ANDA HASTA SOLUCIONAR REDECLARACION DE CODOP EN CPU
+            /*
+            case MUTEX_CREATE:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un MUTEX_CREATE pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                // 1. Extraemos el parámetro (Asumiendo que el nombre viene en el índice 1)
+                char* nombre_mutex = (char*)list_get(paquete, 1);
+
+                log_info(ks->logger, "## (%d) Solicitó MUTEX_CREATE para '%s'", pcb_actual->pid, nombre_mutex);
+
+                // 2. Ejecutamos la acción administrativa
+                crear_mutex(nombre_mutex, ks);
+
+                // 3. Liberamos la CPU
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 4. Como crear un mutex no bloquea, el proceso vuelve a READY directo acá
+                pthread_mutex_lock(&mutex_cola_ready);
+                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
+                pcb_actual->estado = ESTADO_READY;
+                list_add(cola_ready, pcb_actual);
+                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
+                pthread_mutex_unlock(&mutex_cola_ready);
+                
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
+                sem_post(&sem_procesos_en_ready);
+
+                break;
+            }
+
+            case MUTEX_LOCK:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un MUTEX_LOCK pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                char* nombre_mutex = (char*)list_get(paquete, 1);
+                
+                log_info(ks->logger, "## (%d) Solicitó MUTEX_LOCK para '%s'", pcb_actual->pid, nombre_mutex);
+
+                // 1. Liberamos la CPU de inmediato
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 2. Derivamos la lógica a la función acorazada que armamos antes.
+                // Esta función se encarga por sí sola de mandar el PCB a READY o a BLOCKED.
+                tomar_mutex(nombre_mutex, pcb_actual, ks);
+
+                break;
+            }
+
+            case MUTEX_UNLOCK:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un MUTEX_UNLOCK pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                char* nombre_mutex = (char*)list_get(paquete, 1);
+                
+                log_info(ks->logger, "## (%d) Solicitó MUTEX_UNLOCK para '%s'", pcb_actual->pid, nombre_mutex);
+
+                // 1. Liberamos la CPU
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 2. Derivamos la lógica. La función ya se encarga de mandar al liberador 
+                // de vuelta a READY y de despertar al próximo dueño si lo hubiera.
+                liberar_mutex(nombre_mutex, pcb_actual, ks);
+
+                break;
+            }
+
+            */
+           
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);
@@ -303,12 +401,18 @@ t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script)
 
     nuevo_pcb->pid                  = nuevo_pid;
     nuevo_pcb->estado               = ESTADO_NEW;
-    nuevo_pcb->prioridad            = prioridad_inicial;
-    nuevo_pcb->prioridad_dinamica   = prioridad_inicial; 
+    nuevo_pcb->prioridad_original   = prioridad_inicial;
+    nuevo_pcb->prioridad_actual     = prioridad_inicial; 
     nuevo_pcb->socket_cpu           = -1; 
     nuevo_pcb->recurso_esperado     = NULL; 
     nuevo_pcb->tiempo_ingreso_block = 0;
     nuevo_pcb->path_script          = path_script;
+
+    pthread_mutex_init(&(nuevo_pcb->mutex_pcb), NULL);
+
+    pthread_mutex_lock(&mutex_lista_procesos_global);
+    list_add(lista_procesos_global, nuevo_pcb);
+    pthread_mutex_unlock(&mutex_lista_procesos_global);
 
     return nuevo_pcb;
 }
@@ -348,16 +452,18 @@ void* planificador_largo_plazo(void* arg)
 
         pthread_mutex_unlock(&mutex_comunicacion_memory);
 
+        pthread_mutex_lock(&pcb_a_planificar->mutex_pcb);
         pthread_mutex_lock(&mutex_cola_ready);
 
         pcb_a_planificar->estado = ESTADO_READY;
         list_add(cola_ready, pcb_a_planificar);
-        pthread_mutex_unlock(&mutex_cola_ready);
 
-        sem_post(&sem_procesos_en_ready);
+        pthread_mutex_unlock(&mutex_cola_ready);
+        pthread_mutex_unlock(&pcb_a_planificar->mutex_pcb);
 
         log_info(ks->logger, "## (%d) Pasa del estado NEW al estado READY", pcb_a_planificar->pid);
-        
+
+        sem_post(&sem_procesos_en_ready);        
     }
     
     return NULL;
@@ -465,10 +571,9 @@ void crear_proceso_nuevo(char* path_script, int prioridad, t_kernel_scheduler* k
     list_add(cola_new, nueva_pcb);
     pthread_mutex_unlock(&mutex_cola_new);
 
-    sem_post(&sem_procesos_en_new);
-
-    
     log_info(ks->logger, "## (%i) Se crea el proceso - Estado: NEW", nueva_pcb->pid);
+
+    sem_post(&sem_procesos_en_new);
 }
 
 // Carga el Pid 0 al sistema
@@ -511,9 +616,12 @@ t_cpu* despachar_pcb_a_cpu(t_pcb* pcb_a_ejecutar, t_kernel_scheduler* ks)
 
     // Asignamos el PCB a la estructura de la CPU
     if (cpu_elegida != NULL) {
+
+        pthread_mutex_lock(&pcb_a_ejecutar->mutex_pcb);
         cpu_elegida->pcb_actual = pcb_a_ejecutar;
         pcb_a_ejecutar->estado = ESTADO_EXEC;
         pcb_a_ejecutar->socket_cpu = cpu_elegida->socket;
+        pthread_mutex_unlock(&pcb_a_ejecutar->mutex_pcb);
     }
     pthread_mutex_unlock(&mutex_lista_cpu);
 
@@ -546,7 +654,7 @@ void* hilo_timer_quantum(void* arg)
     {
         int pid = args->pid_a_controlar;
         t_paquete* paq_interrupcion = crear_paquete(INTERRUPCION);
-        agregar_a_paquete(paq_interrupcion, pid, sizeof(int)); 
+        agregar_a_paquete(paq_interrupcion, &pid, sizeof(int)); 
         enviar_paquete(paq_interrupcion, args->cpu_asignada->socket);
         eliminar_paquete(paq_interrupcion);
 
@@ -579,3 +687,242 @@ void iniciar_hilo_quantum(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks)
     pthread_detach(hilo_quantum); 
 }
 
+// Buscar PCB por PID
+t_pcb* buscar_pcb_por_pid(int pid) 
+{
+    t_pcb* pcb_encontrado = NULL;
+
+    // Asumiendo que tenés una lista global y su mutex. 
+    // Si no la tenés, te recontra recomiendo crearla en tu main.c
+    pthread_mutex_lock(&mutex_lista_procesos_global);
+    
+    for(int i = 0; i < list_size(lista_procesos_global); i++) {
+        t_pcb* pcb_aux = list_get(lista_procesos_global, i);
+        if(pcb_aux->pid == pid) {
+            pcb_encontrado = pcb_aux;
+            break;
+        }
+    }
+    
+    pthread_mutex_unlock(&mutex_lista_procesos_global);
+    
+    return pcb_encontrado;
+}
+
+// Buscar mutex por nombre
+t_mutex_tp* buscar_mutex_por_nombre(char* nombre) 
+{
+    t_mutex_tp* mutex_encontrado = NULL;
+    
+    // Bloqueamos la lista global de mutexes para lectura segura
+    pthread_mutex_lock(&mutex_lista_mutexes);
+    
+    // Recorremos la lista completa
+    for(int i = 0; i < list_size(lista_mutexes); i++) {
+        t_mutex_tp* m = list_get(lista_mutexes, i);
+        
+        // Usamos strcmp para comparar los strings. Si da 0, son idénticos.
+        if(strcmp(m->nombre, nombre) == 0) {
+            mutex_encontrado = m;
+            break; // Lo encontramos, no hace falta seguir iterando
+        }
+    }
+    
+    // Liberamos el candado de la lista
+    pthread_mutex_unlock(&mutex_lista_mutexes);
+    
+    // Retorna el puntero al mutex, o NULL si recorrió todo y no lo encontró
+    return mutex_encontrado;
+}
+
+// Compara prioridades
+bool comparador_prioridades_pcb(void* a, void* b) {
+    t_pcb* pcb1 = (t_pcb*)a;
+    t_pcb* pcb2 = (t_pcb*)b;
+
+    // 1. Extraemos la prioridad del PCB 1 de forma segura
+    pthread_mutex_lock(&(pcb1->mutex_pcb));
+    int prio1 = pcb1->prioridad_actual;
+    pthread_mutex_unlock(&(pcb1->mutex_pcb));
+
+    // 2. Extraemos la prioridad del PCB 2 de forma segura
+    pthread_mutex_lock(&(pcb2->mutex_pcb));
+    int prio2 = pcb2->prioridad_actual;
+    pthread_mutex_unlock(&(pcb2->mutex_pcb));
+
+    // 3. Comparamos las copias locales
+    return prio1 < prio2; 
+}
+
+// Crear mutex
+void crear_mutex(char* nombre_mutex, t_kernel_scheduler* ks) 
+{
+    // Verificamos que no exista
+    pthread_mutex_lock(&mutex_lista_mutexes);
+    for(int i = 0; i < list_size(lista_mutexes); i++) {
+        t_mutex_tp* m = list_get(lista_mutexes, i);
+        if(strcmp(m->nombre, nombre_mutex) == 0) {
+            log_warning(ks->logger, "El Mutex '%s' ya existe.", nombre_mutex);
+            pthread_mutex_unlock(&mutex_lista_mutexes);
+            return;
+        }
+    }
+
+    // Inicializamos
+    t_mutex_tp* nuevo_mutex = malloc(sizeof(t_mutex_tp));
+    nuevo_mutex->nombre = string_duplicate(nombre_mutex);
+    nuevo_mutex->pid_duenio = -1; 
+    nuevo_mutex->cola_bloqueados = list_create();
+
+    list_add(lista_mutexes, nuevo_mutex);
+    pthread_mutex_unlock(&mutex_lista_mutexes);
+
+    log_info(ks->logger, "Mutex '%s' creado exitosamente.", nombre_mutex);
+}
+
+// Tomar un mutex
+void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler* ks) 
+{
+    t_mutex_tp* mutex = buscar_mutex_por_nombre(nombre_mutex);
+    if (mutex == NULL) return; // Podés mandar a EXIT acá si te lo pide el TP
+
+    // CASO A: LIBRE
+    if (mutex->pid_duenio == -1) {
+        mutex->pid_duenio = pcb_solicitante->pid;
+        log_info(ks->logger, "PID %d tomó el Mutex '%s'", pcb_solicitante->pid, nombre_mutex);
+        
+        // Vuelve a READY
+        pthread_mutex_lock(&mutex_cola_ready);
+        pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
+        pcb_solicitante->estado = ESTADO_READY; // Asumo que usas ESTADO_READY, ajustá si es distinto
+        list_add(cola_ready, pcb_solicitante);
+        pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
+        pthread_mutex_unlock(&mutex_cola_ready);
+        
+        sem_post(&sem_procesos_en_ready);
+    } 
+    // CASO B: OCUPADO (BLOQUEO)
+    else {
+        log_info(ks->logger, "PID %d bloqueado esperando Mutex '%s' (Dueño: %d)", 
+                 pcb_solicitante->pid, nombre_mutex, mutex->pid_duenio);
+        
+        pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
+        pcb_solicitante->estado = ESTADO_BLOCK; // Respeto tu nombre ESTADO_BLOCK
+        pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
+
+        // 1. Encolamos ordenado (Camaleón: FIFO si prioridades son iguales)
+        // (Nota: Si vas a tener varias CPUs corriendo a la vez, acordate a futuro de sumarle 
+        // un candado a la cola_bloqueados de este mutex para el list_add_sorted)
+        list_add_sorted(mutex->cola_bloqueados, pcb_solicitante, comparador_prioridades_pcb);
+
+        // 2. Evaluamos Inversión de Prioridad
+        t_pcb* pcb_duenio = buscar_pcb_por_pid(mutex->pid_duenio);
+        
+        if (pcb_duenio != NULL) {
+            
+            // A. Extraemos la prioridad del solicitante de forma segura a una variable local
+            pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
+            int prio_solicitante = pcb_solicitante->prioridad_actual;
+            pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
+
+            // B. Bloqueamos al dueño para evaluar y actualizar sin que nadie nos interrumpa
+            pthread_mutex_lock(&pcb_duenio->mutex_pcb);
+            
+            // Si el solicitante tiene MAYOR prioridad (número menor) que el dueño...
+            if (prio_solicitante < pcb_duenio->prioridad_actual) {
+                
+                log_info(ks->logger, "Inversión: PID dueño %d hereda prioridad %d del PID solicitante %d", 
+                         pcb_duenio->pid, prio_solicitante, pcb_solicitante->pid);
+                
+                // Prestamos la prioridad
+                pcb_duenio->prioridad_actual = prio_solicitante;
+                
+                // (Recordatorio: Si el dueño estaba en READY, en Colas Multinivel deberías reubicarlo de cola acá)
+            }
+            
+            // C. Liberamos al dueño
+            pthread_mutex_unlock(&pcb_duenio->mutex_pcb);
+        }
+    }
+}
+
+// Liberar mutex
+void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler* ks) 
+{
+    t_mutex_tp* mutex = buscar_mutex_por_nombre(nombre_mutex);
+    if (mutex == NULL || mutex->pid_duenio != pcb_liberador->pid) return;
+
+    log_info(ks->logger, "PID %d liberó el Mutex '%s'", pcb_liberador->pid, nombre_mutex);
+
+    // 1. RESTAURACIÓN SIEMPRE (Lectura y posible escritura del liberador)
+    pthread_mutex_lock(&(pcb_liberador->mutex_pcb));
+    if (pcb_liberador->prioridad_actual != pcb_liberador->prioridad_original) {
+        log_info(ks->logger, "Restaurando prioridad del PID %d a su original: %d", 
+                 pcb_liberador->pid, pcb_liberador->prioridad_original);
+        pcb_liberador->prioridad_actual = pcb_liberador->prioridad_original;
+    }
+    pthread_mutex_unlock(&(pcb_liberador->mutex_pcb));
+
+    // 2. DESBLOQUEO DEL SIGUIENTE
+    if (!list_is_empty(mutex->cola_bloqueados)) {
+        
+        // Sale el índice 0 (El de mayor prioridad, o el más viejo si todos son iguales)
+        t_pcb* pcb_nuevo_duenio = list_remove(mutex->cola_bloqueados, 0);
+        mutex->pid_duenio = pcb_nuevo_duenio->pid;
+        
+        // 3. CÁLCULO DE HERENCIA PARA EL NUEVO DUEÑO (El truco del máximo)
+        
+        // Leemos la prioridad original del nuevo dueño de forma segura
+        pthread_mutex_lock(&(pcb_nuevo_duenio->mutex_pcb));
+        int mejor_prioridad_esperando = pcb_nuevo_duenio->prioridad_original;
+        pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
+        
+        // Iteramos sobre los que siguen esperando
+        for (int i = 0; i < list_size(mutex->cola_bloqueados); i++) {
+            t_pcb* esperando = list_get(mutex->cola_bloqueados, i);
+            
+            // Leemos la prioridad del proceso en espera de forma segura
+            pthread_mutex_lock(&(esperando->mutex_pcb));
+            int prio_esperando = esperando->prioridad_actual;
+            pthread_mutex_unlock(&(esperando->mutex_pcb));
+
+            if (prio_esperando < mejor_prioridad_esperando) {
+                mejor_prioridad_esperando = prio_esperando;
+            }
+        }
+        
+        // Escribimos la prioridad final calculada en el nuevo dueño
+        pthread_mutex_lock(&(pcb_nuevo_duenio->mutex_pcb));
+        pcb_nuevo_duenio->prioridad_actual = mejor_prioridad_esperando;
+        pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
+        
+        log_info(ks->logger, "Nuevo dueño PID %d entra con prioridad %d", 
+                 pcb_nuevo_duenio->pid, mejor_prioridad_esperando);
+
+        // 4. EL NUEVO DUEÑO VUELVE A READY (Actualizamos su estado)
+        pthread_mutex_lock(&(pcb_nuevo_duenio->mutex_pcb));
+        pcb_nuevo_duenio->estado = ESTADO_READY;
+        pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
+
+        pthread_mutex_lock(&mutex_cola_ready);
+        list_add(cola_ready, pcb_nuevo_duenio);
+        pthread_mutex_unlock(&mutex_cola_ready);
+        
+        sem_post(&sem_procesos_en_ready);
+        
+    } else {
+        // No había nadie en la sala de espera
+        mutex->pid_duenio = -1; 
+    }
+    
+    // 5. EL LIBERADOR VUELVE A READY (Actualizamos su estado)
+    pthread_mutex_lock(&(pcb_liberador->mutex_pcb));
+    pcb_liberador->estado = ESTADO_READY;
+    pthread_mutex_unlock(&(pcb_liberador->mutex_pcb));
+
+    pthread_mutex_lock(&mutex_cola_ready);
+    list_add(cola_ready, pcb_liberador);
+    pthread_mutex_unlock(&mutex_cola_ready);
+    
+    sem_post(&sem_procesos_en_ready);
+}
