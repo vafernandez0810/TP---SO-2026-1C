@@ -375,14 +375,13 @@ void notificar_desalojo(t_cpu* cpu, op_code codOP)
 
     t_paquete* p = crear_paquete(codOP);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, &motivo,           sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
-    log_info(cpu->logger, "[CPU] PID=%d devuelto al Scheduler motivo=%d",cpu->pid_proceso, motivo);
+    log_info(cpu->logger, "[CPU] PID=%d devuelto al Scheduler ",cpu->pid_proceso);
 }
 
-InstOperacion parsear_operacion(char* str)
+op_code parsear_operacion(char* str)
 {
     if (strcmp(str, "NOOP") == 0) return NOOP;
     if (strcmp(str, "SET") == 0) return SET;
