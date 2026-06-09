@@ -118,6 +118,7 @@ void op_mem_free    (t_cpu*, Instruccion*);
 void op_sleep       (t_cpu*, Instruccion*);
 void op_stdout      (t_cpu*, Instruccion*);
 void op_stdin       (t_cpu*, Instruccion*);
+void op_init_proc   (t_cpu*, Instruccion*);
 void op_exit        (t_cpu*, Instruccion*);
 
 #endif

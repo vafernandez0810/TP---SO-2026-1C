@@ -19,13 +19,15 @@ instr_handler tabla[TOTAL_ENUM] = {
     [SLEEP]        = op_sleep,
     [STDOUT]       = op_stdout,
     [STDIN]        = op_stdin,
+    [INIT_PROC]    = op_init_proc,
     [EXIT]         = op_exit,
+    
 };
 char* nombres[] = {
     "NOOP", "SET", "SUM", "SUB", "JNZ",
     "COPY_MEM", "MOV_OUT", "MUTEX_CREATE", "MUTEX_LOCK",
     "MUTEX_UNLOCK", "MEM_ALLOC", "MEM_FREE", "SLEEP",
-    "STDOUT", "STDIN", "EXIT"
+    "STDOUT", "STDIN", "EXIT","TOTAL_ENUM", "INIT_PROC"
 };
 
 t_cpu* inicializarCpu(int argc, char* argv[])
@@ -130,7 +132,7 @@ void* hilo_scheduler(void* arg)
 
             case INTERRUPCION: {
                 int pid    = *(int*) list_get(paquete, 1);
-                int motivo = *(int*) list_get(paquete, 2);// eliminar 
+                // int motivo = *(int*) list_get(paquete, 2);// eliminar 
                 list_destroy_and_destroy_elements(paquete, free);
 
                 // Escribir los tres campos como unidad atómica
@@ -139,11 +141,11 @@ void* hilo_scheduler(void* arg)
                 pthread_mutex_lock(&cpu->mutex_interrupcion);
                 cpu->interrupcion_pendiente = true;
                 cpu->pid_interrumpido       = pid;
-                cpu->motivo_interrupcion    = motivo;
+                // cpu->motivo_interrupcion    = motivo;
                 pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
-                log_info(cpu->logger, "[HILO1] Interrupción PID=%d motivo=%d",
-                         pid, motivo);
+                log_info(cpu->logger, "[HILO1] Interrupción PID=%d ",
+                         pid);
                 break;
             }
 
@@ -185,6 +187,10 @@ void* hilo_ciclo_cpu(void* arg)
         int pid_actual = cpu->pid_proceso; // copia local para usar sin mutex
         pthread_mutex_unlock(&cpu->mutex_proceso);
 
+        if(pid_actual < 0){
+            continue;
+        }
+
         log_info(cpu->logger, "[HILO2] Ejecutando PID=%d", pid_actual);
 
         // ── Pedir contexto a KernelMemory ─────────────────────
@@ -223,7 +229,7 @@ void* hilo_ciclo_cpu(void* arg)
             pthread_mutex_lock(&cpu->mutex_interrupcion);
             bool hay_int  = cpu->interrupcion_pendiente;
             int  pid_int  = cpu->pid_interrumpido;
-            int  mot_int  = cpu->motivo_interrupcion;
+            // int  mot_int  = cpu->motivo_interrupcion;
             pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
             if (hay_int) {
@@ -275,7 +281,10 @@ void* hilo_ciclo_cpu(void* arg)
         }
 
         log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
-        cpu->pid_proceso = -1;
+        
+
+             cpu->pid_proceso = -1;
+
         if (cpu->contexto != NULL) {
             free(cpu->contexto);
             cpu->contexto = NULL;
@@ -307,7 +316,9 @@ Instruccion fetch(t_cpu* cpu)
 
 
     int codOp = *(int*) list_get(resp, 0);
+  
     if (codOp == KM_RESPONSE_INTRUCTION) {
+          
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
 
@@ -366,13 +377,6 @@ void enviar_contexto_a_km(t_cpu* cpu)
 
 void notificar_desalojo(t_cpu* cpu, op_code codOP)
 {
-    // op_code cod;
-    // switch (motivo) {
-    //     case MOTIVO_IO:         cod = CPU_BLOQUEADO_IO; break;
-    //     case MOTIVO_EXIT:       cod = EXIT_PROCESS;   break;
-    //     default:                cod = CPU_DESALOJO;     break;
-    // }
-
     t_paquete* p = crear_paquete(codOP);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);
