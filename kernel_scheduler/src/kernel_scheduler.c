@@ -261,6 +261,99 @@ void atender_cpu(t_atender_cliente_args* args)
                 break;
             }
 
+            // NO ANDA HASTA SOLUCIONAR REDECLARACION DE CODOP EN CPU
+            /*
+            case MUTEX_CREATE:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un MUTEX_CREATE pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                // 1. Extraemos el parámetro (Asumiendo que el nombre viene en el índice 1)
+                char* nombre_mutex = (char*)list_get(paquete, 1);
+
+                log_info(ks->logger, "## (%d) Solicitó MUTEX_CREATE para '%s'", pcb_actual->pid, nombre_mutex);
+
+                // 2. Ejecutamos la acción administrativa
+                crear_mutex(nombre_mutex, ks);
+
+                // 3. Liberamos la CPU
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 4. Como crear un mutex no bloquea, el proceso vuelve a READY directo acá
+                pthread_mutex_lock(&mutex_cola_ready);
+                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
+                pcb_actual->estado = ESTADO_READY;
+                list_add(cola_ready, pcb_actual);
+                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
+                pthread_mutex_unlock(&mutex_cola_ready);
+                
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
+                sem_post(&sem_procesos_en_ready);
+
+                break;
+            }
+
+            case MUTEX_LOCK:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un MUTEX_LOCK pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                char* nombre_mutex = (char*)list_get(paquete, 1);
+                
+                log_info(ks->logger, "## (%d) Solicitó MUTEX_LOCK para '%s'", pcb_actual->pid, nombre_mutex);
+
+                // 1. Liberamos la CPU de inmediato
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 2. Derivamos la lógica a la función acorazada que armamos antes.
+                // Esta función se encarga por sí sola de mandar el PCB a READY o a BLOCKED.
+                tomar_mutex(nombre_mutex, pcb_actual, ks);
+
+                break;
+            }
+
+            case MUTEX_UNLOCK:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un MUTEX_UNLOCK pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                char* nombre_mutex = (char*)list_get(paquete, 1);
+                
+                log_info(ks->logger, "## (%d) Solicitó MUTEX_UNLOCK para '%s'", pcb_actual->pid, nombre_mutex);
+
+                // 1. Liberamos la CPU
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 2. Derivamos la lógica. La función ya se encarga de mandar al liberador 
+                // de vuelta a READY y de despertar al próximo dueño si lo hubiera.
+                liberar_mutex(nombre_mutex, pcb_actual, ks);
+
+                break;
+            }
+
+            */
+           
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);

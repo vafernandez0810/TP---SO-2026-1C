@@ -3,7 +3,7 @@
 
 #include <unistd.h> 
 #include "utils.h"
-#include <semaphore.h>  
+#include <semaphore.h> 
 
 //***RECURSOS COMPARTIDOS**
 
@@ -131,6 +131,9 @@ void* hilo_timer_quantum(void* arg);
 void iniciar_hilo_quantum(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
 t_mutex_tp* buscar_mutex_por_nombre(char* nombre);
 t_pcb* buscar_pcb_por_pid(int pid);
+void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler* ks);
+void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler* ks);
+void crear_mutex(char* nombre_mutex, t_kernel_scheduler* ks);
 
 
 #endif

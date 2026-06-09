@@ -11,22 +11,32 @@ typedef enum
     IO_REQUEST,
 
     // CPU -> KERNEL SCHEDULER
+
+    // **** Inicialización ****
+
     CPU_KS_HANDSHAKE,
     CPU_ID,
     SCHEDULER_PID,
-    INTERRUPCION,
-    INIT_PROC, // Syscall Iniciar nuevo proceso
-    EXEC_PROCESS,
+
+    // **** Interrupciones ****
+
+    INTERRUPCION, // Pedido de interrupcion
+    CPU_LIBRE,    // Confirmacion de interrupcion
+
+    EXEC_PROCESS, // Envío de PID a ejecutar en cpu
+
+    // **** Syscalls **** 
+    INIT_PROC, 
+    //MUTEX_CREATE,
+    //MUTEX_LOCK,
+    //MUTEX_UNLOCK,
     EXIT_PROCESS,
-    CPU_BLOQUEADO_IO,
-    CPU_FINALIZADO,
-    CPU_DESALOJO,
-    MOTIVO_IO,
-    MOTIVO_EXIT,
-    INTERRUPCION_FIN_QUANTUM,
-    KM_DESALOJO_QUANTUM,
-    CPU_LIBRE,
     
+    MOTIVO_IO, // Hay que eliminarla pero cpu la usa 
+    MOTIVO_EXIT, // Hay que eliminarla pero cpu la usa
+    CPU_BLOQUEADO_IO, // Hay que eliminarla pero cpu la usa
+    CPU_DESALOJO, // Hay que eliminarla pero cpu la usa
+
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
     KS_REQUEST,
