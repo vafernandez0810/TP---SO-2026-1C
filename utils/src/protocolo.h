@@ -23,9 +23,11 @@ typedef enum
     SLEEP,
     STDOUT,
     STDIN,
+    // **** Syscalls **** 
+    INIT_PROC, 
     EXIT,
     TOTAL_ENUM,
-
+    
     // I/O -> KERNEL SCHEDULER
     IO_HANDSHAKE,
     IO_REQUEST,
@@ -45,8 +47,7 @@ typedef enum
 
     EXEC_PROCESS, // Envío de PID a ejecutar en cpu
 
-    // **** Syscalls **** 
-    INIT_PROC, 
+    
     //MUTEX_CREATE,
     //MUTEX_LOCK,
     //MUTEX_UNLOCK,
