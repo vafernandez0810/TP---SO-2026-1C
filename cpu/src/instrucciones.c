@@ -235,7 +235,19 @@ void op_stdin(t_cpu* cpu, Instruccion* inst)
 
     cpu->ejecutando = false;
 }
+void op_init_proc(t_cpu* cpu, Instruccion* inst){
+    char * nombre = inst->val1;
+    int prioridad = atoi(inst->val2);
+    t_paquete* paquete = crear_paquete(INIT_PROC);
+    agregar_a_paquete(paquete , nombre, strlen(nombre)+1);
+    agregar_a_paquete(paquete , &prioridad,sizeof(int) );
+    enviar_paquete(paquete, cpu->socket_scheduler);
 
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+    notificar_desalojo(cpu, INIT_PROC);
+    cpu->ejecutando = false;
+}
 void op_exit(t_cpu* cpu, Instruccion* inst)
 {
     log_info(cpu->logger, "## PID: %d - EXIT", cpu->pid_proceso);

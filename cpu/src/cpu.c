@@ -25,9 +25,9 @@ instr_handler tabla[TOTAL_ENUM] = {
 };
 char* nombres[] = {
     "NOOP", "SET", "SUM", "SUB", "JNZ",
-    "COPY_MEM", "MOV_OUT", "MUTEX_CREATE", "MUTEX_LOCK",
+    "COPY_MEM","MOV_IN" ,"MOV_OUT", "MUTEX_CREATE", "MUTEX_LOCK",
     "MUTEX_UNLOCK", "MEM_ALLOC", "MEM_FREE", "SLEEP",
-    "STDOUT", "STDIN", "EXIT","TOTAL_ENUM", "INIT_PROC"
+    "STDOUT", "STDIN","INIT_PROC", "EXIT","TOTAL_ENUM", 
 };
 
 t_cpu* inicializarCpu(int argc, char* argv[])
@@ -321,7 +321,6 @@ Instruccion fetch(t_cpu* cpu)
           
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
-
         
         inst.op   = parsear_operacion(tokens[0]);
 
@@ -403,6 +402,7 @@ op_code parsear_operacion(char* str)
     if (strcmp(str, "SLEEP") == 0) return SLEEP;
     if (strcmp(str, "STDOUT") == 0) return STDOUT;
     if (strcmp(str, "STDIN") == 0) return STDIN;
+    if (strcmp(str, "INIT_PROC") == 0) return INIT_PROC;
     if (strcmp(str, "EXIT") == 0) return EXIT;
     return TOTAL_ENUM;
 }
