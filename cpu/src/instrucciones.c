@@ -245,7 +245,7 @@ void op_init_proc(t_cpu* cpu, Instruccion* inst){
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    notificar_desalojo(cpu, INIT_PROC);
+    // notificar_desalojo(cpu, INIT_PROC);
     cpu->ejecutando = false;
 }
 void op_exit(t_cpu* cpu, Instruccion* inst)
