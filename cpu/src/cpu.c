@@ -364,29 +364,12 @@ void* hilo_ciclo_cpu(void* arg)
             if (inst.val1) free(inst.val1);
             if (inst.val2) free(inst.val2);
 
-            if (!cpu->ejecutando) break;
-            //check
+            if (!cpu->ejecutando){      // esto en algun momento se va -> en la implementaciones de las intrucciones
+                break;                  //  al final de cada intruccion tiene que hacer cpu-> ejecutando = false
+            }                          
+
             // CHECK INTERRUPT — después de ejecutar
-            pthread_mutex_lock(&cpu->mutex_interrupcion);
-            bool hay_int = cpu->interrupcion_pendiente;
-            pthread_mutex_unlock(&cpu->mutex_interrupcion);
-
-            if (hay_int) {
-                    log_info(cpu->logger, "## Interrupción recibida");
-
-                    enviar_contexto_a_km(cpu);
-                    notificar_desalojo(cpu, CPU_LIBRE);
-
-                    pthread_mutex_lock(&cpu->mutex_interrupcion);
-                    cpu->interrupcion_pendiente = false;
-                    cpu->pid_interrumpido       = -1;
-                    cpu->motivo_interrupcion    = -1;
-                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
-
-                    cpu->ejecutando = false;
-                    break;
-
-            }
+            atender_interrupciones(cpu);
 
 
         }
@@ -405,6 +388,27 @@ void* hilo_ciclo_cpu(void* arg)
     return NULL;
 }
 
+void atender_interrupciones(t_cpu* cpu){
+    pthread_mutex_lock(&cpu->mutex_interrupcion);
+    bool hay_int = cpu->interrupcion_pendiente;
+    pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+
+    if (hay_int) {
+        log_info(cpu->logger, "## Interrupción recibida");
+
+        enviar_contexto_a_km(cpu);
+        notificar_desalojo(cpu, CPU_LIBRE);
+
+        pthread_mutex_lock(&cpu->mutex_interrupcion);
+        cpu->interrupcion_pendiente = false;
+        cpu->pid_interrumpido       = -1;
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+        cpu->ejecutando = false;
+
+    }
+}
 
 
 Instruccion fetch(t_cpu* cpu)

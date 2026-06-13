@@ -91,6 +91,7 @@ op_code parsear_operacion(char* str);
 Instruccion fetch(t_cpu* cpu);
 void decode_execute(t_cpu* cpu, Instruccion* inst);
 void enviar_contexto_a_km(t_cpu* cpu);
+void atender_interrupciones(t_cpu* cpu);
 void notificar_desalojo(t_cpu* cpu, op_code codOP);
 int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu);
 
