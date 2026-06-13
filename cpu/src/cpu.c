@@ -169,6 +169,133 @@ void* hilo_scheduler(void* arg)
 // Se activa cuando mutex_proceso se libera.
 // Antes de cada instrucción verifica mutex_interrupcion.
 // ─────────────────────────────────────────────────────────────
+// void* hilo_ciclo_cpu(void* arg)
+// {
+//     t_cpu* cpu = (t_cpu*) arg;
+
+//     while (1) {
+
+//         // ── Esperar nuevo proceso ─────────────────────────────
+//         // pthread_cond_wait libera el mutex mientras espera
+//         // y lo retoma cuando cond_proceso es señalizada.
+//         // El while interno protege contra spurious wakeups
+//         // (despertares falsos que POSIX permite)
+//         pthread_mutex_lock(&cpu->mutex_proceso);
+//         while (!cpu->hay_proceso)
+//             pthread_cond_wait(&cpu->cond_proceso, &cpu->mutex_proceso);
+//         cpu->hay_proceso = false;
+//         int pid_actual = cpu->pid_proceso; // copia local para usar sin mutex
+//         pthread_mutex_unlock(&cpu->mutex_proceso);
+
+//         if(pid_actual < 0){
+//             continue;
+//         }
+
+//         log_info(cpu->logger, "[HILO2] Ejecutando PID=%d", pid_actual);
+
+//         // ── Pedir contexto a KernelMemory ─────────────────────
+//         t_paquete* req = crear_paquete(KM_GET_CONTEXTO);
+//         agregar_a_paquete(req, &pid_actual, sizeof(int));
+//         enviar_paquete(req, cpu->socket_kernel_memory);
+//         eliminar_paquete(req);
+
+//         t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+//         if (resp == NULL) {
+//             log_error(cpu->logger, "[HILO2] Error pidiendo contexto");
+//             break;
+//         }
+
+//         int cod = *(int*) list_get(resp, 0);
+//         if (cod != KM_RESPONSE_CONTEXTO) {
+//             log_error(cpu->logger, "[HILO2] Respuesta inesperada de KM: %d", cod);
+//             list_destroy_and_destroy_elements(resp, free);
+//             break;
+//         }
+
+//         if (cpu->contexto != NULL) free(cpu->contexto);
+//         cpu->contexto = deserializar_contexto(list_get(resp, 1));
+//         list_destroy_and_destroy_elements(resp, free);
+
+//         log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d", cpu->contexto->pc);
+
+//         // ── Ciclo de instrucción ──────────────────────────────
+//         cpu->ejecutando = true;
+
+//         while (cpu->ejecutando) {
+
+//             // CHECK INTERRUPT — antes de fetchear
+//             // Lectura atómica de los tres campos bajo mutex
+//             pthread_mutex_lock(&cpu->mutex_interrupcion);
+//             bool hay_int  = cpu->interrupcion_pendiente;
+//             int  pid_int  = cpu->pid_interrumpido;
+//             // int  mot_int  = cpu->motivo_interrupcion;
+//             pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+//             if (hay_int) {
+//                 if (pid_int == pid_actual) {
+//                     // La interrupción es para este proceso → desalojar
+//                     log_info(cpu->logger,"## Interrupción recibida");
+
+//                     enviar_contexto_a_km(cpu);
+//                     notificar_desalojo(cpu, CPU_LIBRE);
+
+//                     // Limpiar el flag bajo mutex
+//                     pthread_mutex_lock(&cpu->mutex_interrupcion);
+//                     cpu->interrupcion_pendiente = false;
+//                     cpu->pid_interrumpido       = -1;
+//                     cpu->motivo_interrupcion    = -1;
+//                     pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+//                     cpu->ejecutando = false;
+//                     break;
+
+//                 } else {
+//                     //CHEQUEAR EN CASO DE QUE NO COINCIDA EL PID CON EL DEL PROCESO ACTUAL
+//                     // La interrupción es para otro PID → descartarla
+//                     log_info(cpu->logger,
+//                              "[HILO2] Interrupción descartada (era para PID=%d)",
+//                              pid_int);
+
+//                     pthread_mutex_lock(&cpu->mutex_interrupcion);
+//                     cpu->interrupcion_pendiente = false;
+//                     cpu->pid_interrumpido       = -1;
+//                     cpu->motivo_interrupcion    = -1;
+//                     pthread_mutex_unlock(&cpu->mutex_interrupcion);
+//                 }
+//             }
+
+//             // FETCH
+//             Instruccion inst = fetch(cpu);
+//             if (inst.op == TOTAL_ENUM) {
+//                 log_error(cpu->logger, "[HILO2] Instrucción inválida");
+//                 cpu->ejecutando = false;
+//                 break;
+//             }
+
+//             // DECODE + EXECUTE
+//             decode_execute(cpu, &inst);
+
+//             if (inst.val1) free(inst.val1);
+//             if (inst.val2) free(inst.val2);
+
+
+//         }
+
+//         log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
+        
+
+//              cpu->pid_proceso = -1;
+
+//         if (cpu->contexto != NULL) {
+//             free(cpu->contexto);
+//             cpu->contexto = NULL;
+//         }
+//     }
+
+//     return NULL;
+// }
+
+
 void* hilo_ciclo_cpu(void* arg)
 {
     t_cpu* cpu = (t_cpu*) arg;
@@ -216,54 +343,12 @@ void* hilo_ciclo_cpu(void* arg)
         cpu->contexto = deserializar_contexto(list_get(resp, 1));
         list_destroy_and_destroy_elements(resp, free);
 
-        log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d",
-                 cpu->contexto->pc);
+        log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d", cpu->contexto->pc);
 
         // ── Ciclo de instrucción ──────────────────────────────
         cpu->ejecutando = true;
 
         while (cpu->ejecutando) {
-
-            // CHECK INTERRUPT — antes de fetchear
-            // Lectura atómica de los tres campos bajo mutex
-            pthread_mutex_lock(&cpu->mutex_interrupcion);
-            bool hay_int  = cpu->interrupcion_pendiente;
-            int  pid_int  = cpu->pid_interrumpido;
-            // int  mot_int  = cpu->motivo_interrupcion;
-            pthread_mutex_unlock(&cpu->mutex_interrupcion);
-
-            if (hay_int) {
-                if (pid_int == pid_actual) {
-                    // La interrupción es para este proceso → desalojar
-                    log_info(cpu->logger,"## Interrupción recibida");
-
-                    enviar_contexto_a_km(cpu);
-                    notificar_desalojo(cpu, CPU_LIBRE);
-
-                    // Limpiar el flag bajo mutex
-                    pthread_mutex_lock(&cpu->mutex_interrupcion);
-                    cpu->interrupcion_pendiente = false;
-                    cpu->pid_interrumpido       = -1;
-                    cpu->motivo_interrupcion    = -1;
-                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
-
-                    cpu->ejecutando = false;
-                    break;
-
-                } else {
-                    //CHEQUEAR EN CASO DE QUE NO COINCIDA EL PID CON EL DEL PROCESO ACTUAL
-                    // La interrupción es para otro PID → descartarla
-                    log_info(cpu->logger,
-                             "[HILO2] Interrupción descartada (era para PID=%d)",
-                             pid_int);
-
-                    pthread_mutex_lock(&cpu->mutex_interrupcion);
-                    cpu->interrupcion_pendiente = false;
-                    cpu->pid_interrumpido       = -1;
-                    cpu->motivo_interrupcion    = -1;
-                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
-                }
-            }
 
             // FETCH
             Instruccion inst = fetch(cpu);
@@ -278,6 +363,32 @@ void* hilo_ciclo_cpu(void* arg)
 
             if (inst.val1) free(inst.val1);
             if (inst.val2) free(inst.val2);
+
+            if (!cpu->ejecutando) break;
+            //check
+            // CHECK INTERRUPT — después de ejecutar
+            pthread_mutex_lock(&cpu->mutex_interrupcion);
+            bool hay_int = cpu->interrupcion_pendiente;
+            pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+            if (hay_int) {
+                    log_info(cpu->logger, "## Interrupción recibida");
+
+                    enviar_contexto_a_km(cpu);
+                    notificar_desalojo(cpu, CPU_LIBRE);
+
+                    pthread_mutex_lock(&cpu->mutex_interrupcion);
+                    cpu->interrupcion_pendiente = false;
+                    cpu->pid_interrumpido       = -1;
+                    cpu->motivo_interrupcion    = -1;
+                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+                    cpu->ejecutando = false;
+                    break;
+
+            }
+
+
         }
 
         log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
@@ -293,6 +404,7 @@ void* hilo_ciclo_cpu(void* arg)
 
     return NULL;
 }
+
 
 
 Instruccion fetch(t_cpu* cpu)
@@ -321,7 +433,8 @@ Instruccion fetch(t_cpu* cpu)
           
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
-        
+        log_info(cpu->logger, "## test - %s",linea);
+
         inst.op   = parsear_operacion(tokens[0]);
 
         if(string_array_size(tokens) > 1 ){
@@ -348,8 +461,7 @@ Instruccion fetch(t_cpu* cpu)
 void decode_execute(t_cpu* cpu, Instruccion* inst)
 {
     instr_handler fn = tabla[inst->op];
-    log_info(cpu->logger, "## PID: %d - Instrucción:%s - PC: %d",
-                 cpu->pid_proceso, nombres[inst->op], cpu->contexto->pc);
+    log_info(cpu->logger, "## PID: %d - Instrucción:%s - PC: %d", cpu->pid_proceso, nombres[inst->op], cpu->contexto->pc);
     if (fn != NULL)
         fn(cpu, inst);
     else
