@@ -89,7 +89,8 @@ typedef struct {
     // --- Instrucciones ---
     char* path_script;
     // --- Bloqueos e IO ---
-    char* recurso_esperado;        
+    char* recurso_esperado; 
+    t_paquete* paquete_io;       
     int tiempo_ingreso_block;
     pthread_mutex_t mutex_pcb;    
 } t_pcb;

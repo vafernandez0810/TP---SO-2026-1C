@@ -433,6 +433,83 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
             }
+
+            case STDIN:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un IO_STDIN pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                // 1. Deserializamos lo que manda la CPU
+                char* tipo_interfaz = (char*)list_get(paquete, 1);
+                uint32_t size_a_leer = *(uint32_t*)list_get(paquete, 2);
+                
+                // (Nota: Si tu TP pide que la CPU mande direcciones físicas, acá 
+                // las extraerías y se las guardarías al PCB antes de bloquearlo)
+
+                log_info(ks->logger, "## (%d) Solicitó IO_STDIN para '%s' (Size: %u)", 
+                         pcb_actual->pid, tipo_interfaz, size_a_leer);
+
+                // 2. Liberamos la CPU de inmediato (Toda Syscall bloqueante desaloja)
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 3. Armamos el paquete EXACTO que espera recibir tu módulo I/O
+                // Fijate que usamos IO_REQUEST porque así lo configuraste en el switch del I/O
+                t_paquete* paquete_para_io = crear_paquete(IO_REQUEST);
+                agregar_a_paquete(paquete_para_io, &(pcb_actual->pid), sizeof(int));
+                agregar_a_paquete(paquete_para_io, &size_a_leer, sizeof(uint32_t));
+
+                // 4. Derivamos a la función acorazada. Ella decide si lo envía o lo guarda en el bolsillo.
+                solicitar_io(tipo_interfaz, pcb_actual, paquete_para_io, ks);
+
+                break;
+            }
+
+            case STDOUT:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó un IO_STDOUT pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                // 1. Deserializamos lo que manda la CPU
+                char* tipo_interfaz = (char*)list_get(paquete, 1);
+                uint32_t size_a_imprimir = *(uint32_t*)list_get(paquete, 2);
+                
+                // Asumo que tu CPU ya te manda el texto extraído, o que el Kernel 
+                // ya se lo pidió a Memoria en un paso previo.
+                char* texto_a_imprimir = (char*)list_get(paquete, 3); 
+
+                log_info(ks->logger, "## (%d) Solicitó IO_STDOUT para '%s' (Size: %u)", 
+                         pcb_actual->pid, tipo_interfaz, size_a_imprimir);
+
+                // 2. Liberamos la CPU
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+                // 3. Armamos el paquete para el I/O
+                t_paquete* paquete_para_io = crear_paquete(IO_REQUEST);
+                agregar_a_paquete(paquete_para_io, &(pcb_actual->pid), sizeof(int));
+                agregar_a_paquete(paquete_para_io, &size_a_imprimir, sizeof(uint32_t));
+                
+                // Agregamos el texto bruto. Tu I/O ya está preparado para hacerle el malloc y ponerle el '\0'
+                agregar_a_paquete(paquete_para_io, texto_a_imprimir, size_a_imprimir); 
+
+                // 4. Derivamos la lógica
+                solicitar_io(tipo_interfaz, pcb_actual, paquete_para_io, ks);
+
+                break;
+            }
            
             default:
             {
@@ -487,6 +564,7 @@ t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script)
     nuevo_pcb->recurso_esperado     = NULL; 
     nuevo_pcb->tiempo_ingreso_block = 0;
     nuevo_pcb->path_script          = path_script;
+    nuevo_pcb->paquete_io           = NULL;
 
     pthread_mutex_init(&(nuevo_pcb->mutex_pcb), NULL);
 
@@ -1032,13 +1110,13 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
     
     if (io == NULL) {
         log_error(ks->logger, "PID %d pidió I/O a la interfaz '%s' que no existe.", pcb_solicitante->pid, tipo_interfaz);
-
+        eliminar_paquete(parametros); // Importante liberar acá si la interfaz no existe
         return;
     }
 
     log_info(ks->logger, "PID %d bloqueado por I/O en '%s'", pcb_solicitante->pid, tipo_interfaz);
 
-    // 1. Bloqueamos al proceso de forma segura
+    // 1. Bloqueamos al proceso de forma segura y cambiamos estado
     pthread_mutex_lock(&(pcb_solicitante->mutex_pcb));
     pcb_solicitante->estado = ESTADO_BLOCK; 
     pthread_mutex_unlock(&(pcb_solicitante->mutex_pcb));
@@ -1049,15 +1127,26 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
     // Lo metemos al final de la cola (FIFO puro)
     list_add(io->cola_bloqueados, pcb_solicitante);
 
-    // Si la I/O estaba rascándose, la ponemos a laburar con el primero de su cola (este proceso)
+    // CASO A: La I/O estaba libre, se manda ya mismo
     if (io->ocupado == false) {
-        
         io->ocupado = true;
         
+        pthread_mutex_lock(&(pcb_solicitante->mutex_pcb));
+        pcb_solicitante->paquete_io = NULL; // No necesita guardarse nada
+        pthread_mutex_unlock(&(pcb_solicitante->mutex_pcb));
+
         enviar_paquete(parametros, io->socket_conexion);
-        eliminar_paquete(parametros);
+        eliminar_paquete(parametros); // Se elimina inmediatamente
         
         log_info(ks->logger, "Enviando operación de PID %d a la I/O '%s'", pcb_solicitante->pid, tipo_interfaz);
+    } 
+    // CASO B: La I/O está ocupada, el paquete se guarda en el PCB
+    else {
+        pthread_mutex_lock(&(pcb_solicitante->mutex_pcb));
+        pcb_solicitante->paquete_io = parametros; // Guardamos el puntero al paquete
+        pthread_mutex_unlock(&(pcb_solicitante->mutex_pcb));
+        
+        log_info(ks->logger, "Operación de PID %d encolada en espera de la I/O '%s'", pcb_solicitante->pid, tipo_interfaz);
     }
     
     pthread_mutex_unlock(&(io->mutex_interfaz));
@@ -1088,11 +1177,22 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
 
         // 3. ¿Quedó alguien más esperando en la fila de esta I/O?
         if (!list_is_empty(io->cola_bloqueados)) {
+            // Miramos al siguiente de la cola SIN sacarlo todavía
             t_pcb* pcb_siguiente = list_get(io->cola_bloqueados, 0);
             
-            // --- MAGIA DE RED OTRA VEZ ---
-            // Como quedó gente, le mandamos el paquete de trabajo del siguiente proceso.
-            // enviar_trabajo_a_io(io->socket_conexion, pcb_siguiente->parametros_guardados);
+            // Extraemos el paquete guardado de forma segura
+            pthread_mutex_lock(&(pcb_siguiente->mutex_pcb));
+            t_paquete* paquete_a_enviar = pcb_siguiente->paquete_io;
+            pcb_siguiente->paquete_io = NULL; // Ya lo vamos a mandar, limpiamos el puntero
+            pthread_mutex_unlock(&(pcb_siguiente->mutex_pcb));
+
+            // --- MAGIA DE RED ---
+            if (paquete_a_enviar != NULL) {
+                enviar_paquete(paquete_a_enviar, io->socket_conexion);
+                eliminar_paquete(paquete_a_enviar); // Limpieza de memoria RAM
+            } else {
+                log_error(ks->logger, "Error grave: El PID %d estaba en cola de I/O pero no tenía paquete guardado", pcb_siguiente->pid);
+            }
             
             log_info(ks->logger, "I/O '%s' comienza trabajo pendiente del PID %d", io->tipo, pcb_siguiente->pid);
         } else {
