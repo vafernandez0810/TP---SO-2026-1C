@@ -108,13 +108,65 @@ void atender_io(t_atender_cliente_args* args)
 {   
     int socket_cliente = args->socket;
     t_kernel_scheduler* ks = args->ks;
+    
+    // Liberamos la estructura de argumentos ni bien extraemos los datos 
+    // para evitar fugas de memoria en el hilo llamador.
+    free(args); 
 
+    t_interfaz_io* mi_interfaz = NULL;
+
+    // =========================================================================
+    // FASE 1: HANDSHAKE DE CONEXIÓN (Se ejecuta una única vez)
+    // =========================================================================
+    t_list* paquete_hs = recibir_paquete(socket_cliente);
+    if (paquete_hs == NULL) {
+        log_error(ks->logger, "Error de comunicación durante el Handshake de una I/O");
+        close(socket_cliente);
+        return;
+    }
+
+    int codOp_hs = *(int*)list_get(paquete_hs, 0);
+    
+    if (codOp_hs == TIPO_IO) {
+        char* tipo = (char*)list_get(paquete_hs, 1);
+
+        // Creamos dinámicamente la estructura administrativa para esta interfaz
+        mi_interfaz = malloc(sizeof(t_interfaz_io));
+        mi_interfaz->tipo = string_duplicate(tipo);
+        mi_interfaz->socket_conexion = socket_cliente;
+        mi_interfaz->ocupado = false;
+        mi_interfaz->cola_bloqueados = list_create();
+        pthread_mutex_init(&(mi_interfaz->mutex_interfaz), NULL);
+
+        // Registramos la nueva interfaz en el padrón global de dispositivos del Kernel
+        pthread_mutex_lock(&mutex_lista_interfaces_io);
+        list_add(lista_interfaces_io, mi_interfaz);
+        pthread_mutex_unlock(&mutex_lista_interfaces_io);
+
+        log_info(ks->logger, "Interfaz de I/O '%s' registrada y escuchando eventos...", mi_interfaz->tipo);
+    } 
+    else {
+        log_error(ks->logger, "Protocolo inválido. Se esperaba IO_HANDSHAKE y llegó OpCode: %d", codOp_hs);
+        list_destroy_and_destroy_elements(paquete_hs, free);
+        close(socket_cliente);
+        return;
+    }
+    list_destroy_and_destroy_elements(paquete_hs, free);
+
+
+    // =========================================================================
+    // FASE 2: BUCLE PRINCIPAL DE EVENTOS (Escucha asincrónica persistente)
+    // =========================================================================
     while(1)
     {
         t_list* paquete = recibir_paquete(socket_cliente);
 
         if (paquete == NULL) {
-            log_error(ks->logger, "El cliente se desconectó");
+            log_error(ks->logger, "La interfaz I/O '%s' se desconectó abruptamente", mi_interfaz->tipo);
+            
+            // TODO: Si quedan procesos trabados en mi_interfaz->cola_bloqueados, 
+            // deberías sacarlos y mandarlos a EXIT por falla de dispositivo.
+            
             close(socket_cliente);
             return; 
         }
@@ -123,29 +175,39 @@ void atender_io(t_atender_cliente_args* args)
 
         switch(codOp)
         {
-            case IO_REQUEST:
+            case IO_DONE:
             {
-                log_info(ks->logger, "I/O Se conecto correctamente");
+                // Extraemos el PID como un entero plano 'int' tal como pediste
+                int pid_finalizado = *(int*)list_get(paquete, 1);
 
-                t_paquete* respuesta = crear_paquete(PEDIDO_DESCONEXION);
-                enviar_paquete(respuesta, socket_cliente);
-                log_info(ks->logger, "Solicito que I/O se Desconecte");
-                eliminar_paquete(respuesta);
-                list_destroy_and_destroy_elements(paquete, free);
-                free(args);
-                return;
+                // Tratamiento especial si la interfaz modificó datos (STDIN)
+                if (strcmp(mi_interfaz->tipo, "STDIN") == 0) {
+                    char* texto_ingresado = (char*)list_get(paquete, 2);
+                    
+                    log_info(ks->logger, "PID %d leyó por teclado: %s", pid_finalizado, texto_ingresado);
+                    
+                    // --- PENDIENTE MÓDULO MEMORIA ---
+                    // En esta sección vas a empaquetar 'texto_ingresado' y mandárselo a
+                    // Kernel Memory para impactarlo físicamente en las páginas de la RAM.
+                    // --------------------------------
+                }
+
+                //log_info(ks->logger, "## Interfaz '%s' finalizó operación de PID %d", mi_interfaz->tipo, pid_finalizado);
+
+                finalizar_io(mi_interfaz, ks);
+
+                break;
             }
 
             default:
             {
-                log_info(ks->logger, "Código de operación: %i desconocido", codOp);
-                list_destroy_and_destroy_elements(paquete, free);
-                free(args);
-                return;
+                log_warning(ks->logger, "OpCode: %d desconocido recibido en el canal de I/O", codOp);
+                break;
             }
         }
+        
+        // Limpieza fundamental de la lista del paquete en cada ciclo del bucle
         list_destroy_and_destroy_elements(paquete, free);
-        free(args);
     }
 }
 
@@ -261,8 +323,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 break;
             }
 
-            // NO ANDA HASTA SOLUCIONAR REDECLARACION DE CODOP EN CPU
-            /*
             case MUTEX_CREATE:
             {
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
@@ -352,7 +412,27 @@ void atender_cpu(t_atender_cliente_args* args)
                 break;
             }
 
-            */
+            case SLEEP:
+            {
+                t_pcb* pcb = nuevo_cpu->pcb_actual;
+
+                int milisegundos = *(int*)list_get(paquete, 1);
+                
+                pthread_mutex_lock(&pcb->mutex_pcb);
+                pcb->estado = ESTADO_BLOCK;
+                pthread_mutex_unlock(&pcb->mutex_pcb);
+
+                t_paquete* parametros = crear_paquete(IO_REQUEST);
+                agregar_a_paquete(parametros, &pcb->pid, sizeof(int));
+                agregar_a_paquete(parametros, &milisegundos, sizeof(int));
+
+                solicitar_io("SLEEP", pcb, parametros, ks);
+
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+            }
            
             default:
             {
@@ -925,4 +1005,101 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
     pthread_mutex_unlock(&mutex_cola_ready);
     
     sem_post(&sem_procesos_en_ready);
+}
+
+// Buscar IO por tipo
+t_interfaz_io* buscar_interfaz_por_tipo(char* tipo) 
+{
+    t_interfaz_io* io_encontrada = NULL;
+    
+    pthread_mutex_lock(&mutex_lista_interfaces_io);
+    for(int i = 0; i < list_size(lista_interfaces_io); i++) {
+        t_interfaz_io* io = list_get(lista_interfaces_io, i);
+        if(strcmp(io->tipo, tipo) == 0) {
+            io_encontrada = io;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_lista_interfaces_io);
+    
+    return io_encontrada;
+}
+
+// Enviar un proceso a IO
+void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parametros, t_kernel_scheduler* ks) 
+{
+    t_interfaz_io* io = buscar_interfaz_por_tipo(tipo_interfaz);
+    
+    if (io == NULL) {
+        log_error(ks->logger, "PID %d pidió I/O a la interfaz '%s' que no existe.", pcb_solicitante->pid, tipo_interfaz);
+
+        return;
+    }
+
+    log_info(ks->logger, "PID %d bloqueado por I/O en '%s'", pcb_solicitante->pid, tipo_interfaz);
+
+    // 1. Bloqueamos al proceso de forma segura
+    pthread_mutex_lock(&(pcb_solicitante->mutex_pcb));
+    pcb_solicitante->estado = ESTADO_BLOCK; 
+    pthread_mutex_unlock(&(pcb_solicitante->mutex_pcb));
+
+    // 2. Operamos sobre la interfaz de forma segura
+    pthread_mutex_lock(&(io->mutex_interfaz));
+
+    // Lo metemos al final de la cola (FIFO puro)
+    list_add(io->cola_bloqueados, pcb_solicitante);
+
+    // Si la I/O estaba rascándose, la ponemos a laburar con el primero de su cola (este proceso)
+    if (io->ocupado == false) {
+        
+        io->ocupado = true;
+        
+        enviar_paquete(parametros, io->socket_conexion);
+        eliminar_paquete(parametros);
+        
+        log_info(ks->logger, "Enviando operación de PID %d a la I/O '%s'", pcb_solicitante->pid, tipo_interfaz);
+    }
+    
+    pthread_mutex_unlock(&(io->mutex_interfaz));
+}
+
+// Finalizar de ejecutar un IO y mandar otro (Si hay en cola)
+void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks) 
+{
+    pthread_mutex_lock(&(io->mutex_interfaz));
+
+    if (!list_is_empty(io->cola_bloqueados)) {
+        
+        // 1. Sacamos al que acaba de terminar (el primero de la fila)
+        t_pcb* pcb_terminado = list_remove(io->cola_bloqueados, 0);
+        
+        log_info(ks->logger, "I/O '%s' finalizó trabajo del PID %d", io->tipo, pcb_terminado->pid);
+
+        // 2. Lo devolvemos a READY
+        pthread_mutex_lock(&(pcb_terminado->mutex_pcb));
+        pcb_terminado->estado = ESTADO_READY;
+        pthread_mutex_unlock(&(pcb_terminado->mutex_pcb));
+
+        pthread_mutex_lock(&mutex_cola_ready);
+        list_add(cola_ready, pcb_terminado);
+        pthread_mutex_unlock(&mutex_cola_ready);
+        
+        sem_post(&sem_procesos_en_ready); // ¡Avisamos al planificador!
+
+        // 3. ¿Quedó alguien más esperando en la fila de esta I/O?
+        if (!list_is_empty(io->cola_bloqueados)) {
+            t_pcb* pcb_siguiente = list_get(io->cola_bloqueados, 0);
+            
+            // --- MAGIA DE RED OTRA VEZ ---
+            // Como quedó gente, le mandamos el paquete de trabajo del siguiente proceso.
+            // enviar_trabajo_a_io(io->socket_conexion, pcb_siguiente->parametros_guardados);
+            
+            log_info(ks->logger, "I/O '%s' comienza trabajo pendiente del PID %d", io->tipo, pcb_siguiente->pid);
+        } else {
+            // Si no hay nadie más, la I/O queda libre para el próximo que llegue
+            io->ocupado = false;
+        }
+    }
+    
+    pthread_mutex_unlock(&(io->mutex_interfaz));
 }

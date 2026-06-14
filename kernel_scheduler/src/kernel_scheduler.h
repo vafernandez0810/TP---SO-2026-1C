@@ -35,6 +35,9 @@ extern pthread_mutex_t mutex_lista_mutexes;
 extern t_list* lista_procesos_global;
 extern pthread_mutex_t mutex_lista_procesos_global;
 
+extern t_list* lista_interfaces_io;
+extern pthread_mutex_t mutex_lista_interfaces_io;
+
 // ***ESTRUCTURAS***
 typedef struct {
     t_log*    logger;         
@@ -109,6 +112,13 @@ typedef struct {
     int pid_a_controlar;
 } t_args_quantum;
 
+typedef struct {
+    char* tipo;               
+    int socket_conexion;       
+    bool ocupado;               
+    t_list* cola_bloqueados;    
+    pthread_mutex_t mutex_interfaz;
+} t_interfaz_io;
 
 //***FUNCIONES***
 t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[]);
@@ -134,6 +144,10 @@ t_pcb* buscar_pcb_por_pid(int pid);
 void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler* ks);
 void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler* ks);
 void crear_mutex(char* nombre_mutex, t_kernel_scheduler* ks);
+t_interfaz_io* buscar_interfaz_por_nombre(char* nombre);
+void solicitar_io(char* nombre_interfaz, t_pcb* pcb_solicitante, t_paquete* parametros, t_kernel_scheduler* ks);
+void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks);
+
 
 
 #endif

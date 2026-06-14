@@ -17,6 +17,7 @@ pthread_mutex_t mutex_cola_exit;
 pthread_mutex_t mutex_comunicacion_memory;
 pthread_mutex_t mutex_lista_mutexes;
 pthread_mutex_t mutex_lista_procesos_global;
+pthread_mutex_t mutex_lista_interfaces_io;
 
 // LISTAS:
 t_list* lista_cpu;
@@ -25,6 +26,7 @@ t_list* cola_ready;
 t_list* cola_exit;
 t_list* lista_mutexes;
 t_list* lista_procesos_global;
+t_list* lista_interfaces_io;
 
 
 // CONTADORES:
@@ -44,6 +46,7 @@ int main(int argc, char* argv[]) {
     cola_exit             = list_create();
     lista_mutexes         = list_create();
     lista_procesos_global = list_create();
+    lista_interfaces_io   = list_create();
 
     // Verifica que lo inicien con los valor correspondientes
     if (argc != 3) {
@@ -63,6 +66,7 @@ int main(int argc, char* argv[]) {
 
     // Carga el PID 0
     iniciar_pid0(ks, argv[2]);
+    
 
     // Recibe conexiones de CPU e IOs
     ks->socket = iniciar_servidor(ks->puerto_escucha);
