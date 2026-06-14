@@ -228,7 +228,6 @@ void op_stdin(t_cpu* cpu, Instruccion* inst)
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    notificar_desalojo(cpu, MOTIVO_IO);
 
     cpu->ejecutando = false;
 }
