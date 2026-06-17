@@ -252,8 +252,10 @@ void* hilo_ciclo_cpu(void* arg)
 
         log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
         
-
-             cpu->pid_proceso = -1;
+        pthread_mutex_lock(&cpu->mutex_interrupcion);
+        cpu->interrupcion_pendiente = false;
+        cpu->pid_proceso = -1;
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
         if (cpu->contexto != NULL) {
             free(cpu->contexto);
@@ -267,10 +269,11 @@ void* hilo_ciclo_cpu(void* arg)
 void atender_interrupciones(t_cpu* cpu){
     pthread_mutex_lock(&cpu->mutex_interrupcion);
     bool hay_int = cpu->interrupcion_pendiente;
+    int pid_interrupcion = cpu->pid_interrumpido;
     pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
 
-    if (hay_int) {
+    if (hay_int && pid_interrupcion == cpu->pid_proceso) {
         log_info(cpu->logger, "## Interrupción recibida");
 
         enviar_contexto_a_km(cpu);
@@ -283,7 +286,13 @@ void atender_interrupciones(t_cpu* cpu){
         cpu->ejecutando = false;
         notificar_desalojo(cpu, CPU_LIBRE);
 
+    }else if(hay_int && pid_interrupcion != cpu->pid_proceso){
+        pthread_mutex_lock(&cpu->mutex_interrupcion);
+        cpu->interrupcion_pendiente = false;
+        cpu->pid_interrumpido       = -1;
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);   
     }
+
 }
 
 
@@ -401,7 +410,7 @@ op_code parsear_operacion(char* str)
 
 //mmu
 
-void traductor_de_direcciones(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
+void calcularDireccion(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
     // debo buscar la pagina en la tabla de segmentos
     
     int numSegmento = (int)( direccionLogica / tamanioMaximo);
@@ -409,3 +418,13 @@ void traductor_de_direcciones(int direccionLogica, int tamanioMaximo, t_cpu* cpu
     int base[2];
     int direccionFisica =  base[numSegmento] +desplazamiento; 
 }
+
+// void enviarDireccionStick(t_cpu * cpu){
+    
+    
+//     t_paquete* p = crear_paquete(MS_READ);
+//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+//     agregar_a_paquete(p, buf->stream, buf->size);
+//     eliminar_paquete(p);
+
+// }
