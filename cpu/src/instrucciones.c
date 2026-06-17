@@ -204,18 +204,21 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
 
 void op_sleep(t_cpu* cpu, Instruccion* inst)
 {
-    int tiempo = leer_registro(cpu, inst->val1);
+    int64_t tiempo = leer_registro(cpu, inst->val1);
     if (tiempo < 0) tiempo = atoi(inst->val1);
 
-    log_info(cpu->logger, "## PID: %d - SLEEP %i", cpu->pid_proceso, tiempo);
+    log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
     // Notificar al Scheduler: bloqueado por IO con el tiempo
-    t_paquete* p = crear_paquete(SLEEP);
-    int t32 = tiempo;
-    agregar_a_paquete(p, &t32, sizeof(int));
+    t_paquete* p = crear_paquete(CPU_BLOQUEADO_IO);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    int motivo = MOTIVO_IO;
+    agregar_a_paquete(p, &motivo, sizeof(int));
+    uint32_t t32 = (uint32_t)tiempo;
+    agregar_a_paquete(p, &t32, sizeof(uint32_t));
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
@@ -228,6 +231,7 @@ void op_stdin(t_cpu* cpu, Instruccion* inst)
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
+    notificar_desalojo(cpu, MOTIVO_IO);
 
     cpu->ejecutando = false;
 }
@@ -241,7 +245,7 @@ void op_init_proc(t_cpu* cpu, Instruccion* inst){
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    notificar_desalojo(cpu, INIT_PROC);
+    // notificar_desalojo(cpu, INIT_PROC);
     cpu->ejecutando = false;
 }
 void op_exit(t_cpu* cpu, Instruccion* inst)

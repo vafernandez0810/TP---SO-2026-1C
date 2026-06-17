@@ -63,10 +63,10 @@ int main(int argc, char* argv[]) {
 
     // Inician los planificadores
     iniciar_hilos_planificadores(ks);
-
+    
     // Carga el PID 0
     iniciar_pid0(ks, argv[2]);
-    
+    crear_proceso_nuevo(argv[2], 0, ks);
 
     // Recibe conexiones de CPU e IOs
     ks->socket = iniciar_servidor(ks->puerto_escucha);
