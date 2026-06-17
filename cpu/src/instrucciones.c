@@ -96,7 +96,7 @@ void op_stdout(t_cpu* cpu, Instruccion* inst)
     log_info(cpu->logger, "## PID: %d - STDOUT: %ld", cpu->pid_proceso, val);
     cpu->contexto->pc++;
 }
-
+/*
 void op_mutex_create(t_cpu* cpu, Instruccion* inst)
 {
     t_paquete* p = crear_paquete(MUTEX_CREATE);
@@ -126,7 +126,7 @@ void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
     cpu->contexto->pc++;
 }
-
+*/
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
     int64_t dir = leer_registro(cpu, inst->val2);
@@ -257,4 +257,68 @@ void op_exit(t_cpu* cpu, Instruccion* inst)
     notificar_desalojo(cpu, EXIT_PROCESS);
 
     cpu->ejecutando = false;
+}
+
+void op_mutex_create(t_cpu* cpu, Instruccion* inst)
+{
+    // 1. Siempre avanzar el Program Counter ANTES de guardar el contexto
+    cpu->contexto->pc++;
+    
+    // 2. Guardar el estado actual en Kernel Memory
+    enviar_contexto_a_km(cpu);
+
+    // 3. Empaquetar y enviar la Syscall al Kernel Scheduler
+    t_paquete* p = crear_paquete(MUTEX_CREATE);
+
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    // 4. ¡APAGAR EL CICLO! (Desalojo)
+    cpu->ejecutando = false; 
+    
+    // Opcional: Podrías hacer un log local para la CPU
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+}
+
+void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
+{
+    // 1. Avanzar PC
+    cpu->contexto->pc++;
+    
+    // 2. Guardar contexto en Memoria
+    enviar_contexto_a_km(cpu);
+
+    // 3. Avisar al Planificador
+    t_paquete* p = crear_paquete(MUTEX_LOCK);
+    
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    // 4. ¡APAGAR EL CICLO! (Desalojo por posible bloqueo)
+    cpu->ejecutando = false;
+    
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_LOCK", cpu->pid_proceso);
+}
+
+void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
+{
+    // 1. Avanzar PC
+    cpu->contexto->pc++;
+    
+    // 2. Guardar contexto en Memoria
+    enviar_contexto_a_km(cpu);
+
+    // 3. Avisar al Planificador
+    t_paquete* p = crear_paquete(MUTEX_UNLOCK);
+    
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    // 4. ¡APAGAR EL CICLO! (Desalojo porque podría despertar a otro proceso con mayor prioridad)
+    cpu->ejecutando = false;
+    
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_UNLOCK", cpu->pid_proceso);
 }
