@@ -254,7 +254,7 @@ void* hilo_ciclo_cpu(void* arg)
         
         pthread_mutex_lock(&cpu->mutex_interrupcion);
         cpu->interrupcion_pendiente = false;
-        cpu->pid_proceso = -1;
+        cpu->pid_interrumpido = -1;
         pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
         if (cpu->contexto != NULL) {
@@ -322,7 +322,7 @@ Instruccion fetch(t_cpu* cpu)
           
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
-        // log_info(cpu->logger, "## test - %s",linea);
+         log_info(cpu->logger, "## test - %s",linea);
 
         inst.op   = parsear_operacion(tokens[0]);
 
@@ -419,7 +419,16 @@ void calcularDireccion(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
     int direccionFisica =  base[numSegmento] +desplazamiento; 
 }
 
-// void enviarDireccionStick(t_cpu * cpu){
+// void leerDireccionStick(t_cpu * cpu){
+    
+    
+//     t_paquete* p = crear_paquete(MS_READ);
+//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+//     agregar_a_paquete(p, buf->stream, buf->size);
+//     eliminar_paquete(p);
+
+// }
+// void escribirDireccionStick(t_cpu * cpu){
     
     
 //     t_paquete* p = crear_paquete(MS_READ);

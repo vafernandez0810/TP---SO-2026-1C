@@ -99,32 +99,47 @@ void op_stdout(t_cpu* cpu, Instruccion* inst)
 
 void op_mutex_create(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_CREATE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+
 }
 
 void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_LOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    cpu->ejecutando = false;
+
 }
 
 void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
     t_paquete* p = crear_paquete(MUTEX_UNLOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+    cpu->ejecutando = false;
+
 }
 
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
