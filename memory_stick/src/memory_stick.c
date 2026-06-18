@@ -198,6 +198,7 @@ void manejar_read(t_memory_stick* ms, int socket_cliente, t_list* paquete){
 
     if(direccion + tamanio > ms->tamanio){
         log_error(ms->logger, "Lectura fuera de rango: dir=%u tam=%u tamanio de ms=%u", direccion, tamanio, ms->tamanio);
+        return;//TODO considerar un codOp de error
     }
 
     void* dir_leidas = malloc(tamanio);
@@ -221,6 +222,7 @@ void manejar_write(t_memory_stick* ms, int socket_cliente, t_list* paquete){
 
     if(direccion + tamanio > ms->tamanio){
         log_error(ms->logger, "Escritura fuera de rango: dir=%u tam=%u tamanio de ms=%u", direccion, tamanio, ms->tamanio);
+        return;
     }//TODO considerar un codOp de error
 
     memcpy(ms->memory + direccion, datos, tamanio);

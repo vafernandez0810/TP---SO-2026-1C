@@ -171,12 +171,14 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
-            //creo q hay q darlo de baja
-            case KM_FREE_SPACE_QUERY:
-                log_info(km->logger, "KM_FREE_SPACE_QUERY recibido");
-                manejar_free_space_query(km, socket_cliente, paquete);
+            case KM_READ_MEM:
+                log_info(km->logger, "KM_READ_MEM recibido (ks)");
+                manejar_read_mem(km, socket_cliente, paquete);
                 break;
-
+            case KM_WRITE_MEM:
+                log_info(km->logger, "KM_WRITE_MEM recibido (ks)");
+                manejar_write_mem(km, socket_cliente, paquete);
+                break;
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
                 break;
@@ -184,17 +186,6 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
         list_destroy_and_destroy_elements(paquete, free);
     }
 }
-
-/* Creo que el Ks nunca pide cuanto hay de mem, el KM le notifica a el
-void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    //mock: retorna un valor fijo de espacio libre 
-    uint32_t espacio_libre = 999999;
-    t_paquete *resp = crear_paquete(KM_RESPONSE_FREE_SPACE);
-    agregar_a_paquete(resp, &espacio_libre, sizeof(uint32_t));
-    enviar_paquete(resp, socket_cliente);
-    eliminar_paquete(resp);
-}
-*/
 
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     int pid = *(int*) list_get(paquete,1);
@@ -290,48 +281,50 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
 
     t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
 
-    //TODO: implementar notificacion a KS de que hay mas memoria dispo
     notificar_memoria_disponible(km);
-
+    /* TODO considerar el manejo de desconexion desde el recv del leer/escribir/copiar
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
-            log_error(km->logger, "## Memory Stick offset=%u se desconectó", ms->offset_global);
-            
-            
-            pthread_mutex_lock(&km->mutex_memoria_total);
-            km->memoria_total -= ms->tamanio;
-            pthread_mutex_unlock(&km->mutex_memoria_total);
-
-            pthread_mutex_lock(&km->mutex_memory_sticks);
-            for(int i=0; i < list_size(km->memory_sticks); i++){
-                if(list_get(km->memory_sticks, i) == ms){
-                    list_remove(km->memory_sticks, i);
-                    break;
-                }
-            }
-            pthread_mutex_unlock(&km->mutex_memory_sticks);
-
-            pthread_mutex_destroy(&ms->mutex_ms);
-            free(ms);
-
-            log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
-
-            //TODO: implementar notificacion a KS de BSOD
-            notificar_bsod(km);
-
-            close(socket_cliente);
+            manejar_desconexion_ms(km, ms);
             return;
         }
         list_destroy_and_destroy_elements(paquete, free);
-
     }
+    */
+}
+
+void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms){
+
+    log_error(km->logger, "## Memory Stick offset=%u se desconectó", ms->offset_global);
+    
+    pthread_mutex_lock(&km->mutex_memoria_total);
+    km->memoria_total -= ms->tamanio;
+    pthread_mutex_unlock(&km->mutex_memoria_total);
+
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    for(int i=0; i < list_size(km->memory_sticks); i++){
+        if(list_get(km->memory_sticks, i) == ms){
+            list_remove(km->memory_sticks, i);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    pthread_mutex_destroy(&ms->mutex_ms);
+    close(socket_cliente);//TODO resolver este socket cliente
+    free(ms);
+
+    log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
+
+    notificar_bsod(km);
+    
 }
 
 void notificar_memoria_disponible(t_kernel_memory* km){
-    pthread_mutex_lock(&km-> mutex_memoria);
+    pthread_mutex_lock(&km-> mutex_memoria_total);
     uint32_t mem_total = km -> memoria_total;
-    pthread_mutex_unlock(&km-> mutex_memoria);
+    pthread_mutex_unlock(&km-> mutex_memoria_total);
 
     if(km->socket_ks == -1) return;
 
@@ -343,7 +336,9 @@ void notificar_memoria_disponible(t_kernel_memory* km){
 
 void notificar_bsod(t_kernel_memory* km){
     int socket_ks = km ->socket_ks;
-    
+
+    if(km->socket_ks == -1) return;
+
     t_paquete* paquete = crear_paquete(KM_BSOD);
     enviar_paquete(paquete, socket_ks);
     eliminar_paquete(paquete);
@@ -356,13 +351,13 @@ t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_client
     pthread_mutex_init(&nuevo_ms -> mutex_ms, NULL);
 
     pthread_mutex_lock(&km->mutex_memoria_total);
-    list_add(km->memory_sticks, nuevo_ms);
+    nuevo_ms -> offset_global = km->memoria_total;
     km->memoria_total += tamanio;
     pthread_mutex_unlock(&km->mutex_memoria_total);
 
 
     pthread_mutex_lock(&km->mutex_memory_sticks);
-    nuevo_ms -> offset_global = km->memoria_total;
+    list_add(km->memory_sticks, nuevo_ms);
     pthread_mutex_unlock(&km->mutex_memory_sticks);
 
     
@@ -402,11 +397,11 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 manejar_set_contexto(km, socket_cliente, paquete);
                 break;
             case KM_READ_MEM:
-                log_info(km->logger, "KM_READ_MEM recibido");
+                log_info(km->logger, "KM_READ_MEM recibido (cpu)");
                 manejar_read_mem(km, socket_cliente, paquete);
                 break;
             case KM_WRITE_MEM:
-                log_info(km->logger, "KM_WRITE_MEM recibido");
+                log_info(km->logger, "KM_WRITE_MEM recibido (cpu)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
 
@@ -505,34 +500,112 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 }
 
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    /* mock: responde OK sin leer memoria real */
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t addr = *(uint32_t*)list_get(paquete, 2);
-    uint32_t size = *(uint32_t*)list_get(paquete, 3);
+    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);
+    uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
+    uint32_t leido = 0;
 
-    //ahora addr es direccion logica, en el Checkpoint 3 CPU emula MMU y traduce a fisica
-    log_info(km->logger, "## PID: %u - Lectura - Dir. Fisica: %u - Tamanio: %u", pid, addr, size);
+    log_info(km->logger, "## PID: %u - Lectura - Dir. Fisica: %u - Tamanio: %u", pid, dir_fisica, tamanio);
+    
+    void* resultado = malloc(tamanio);
 
-    /* retornar 'size' bytes en cero (mock) */
-    void *datos = calloc(1, size);
+    while(leido < tamanio){
+        uint32_t dir_actual = dir_fisica + leido;
+
+        t_memory_stick_km* ms = buscar_ms(km, dir_actual);
+        if(ms == NULL){
+            log_error(km->logger, "No se encontró MS con esa direccion fisica");
+            free(resultado);
+            t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas especifico 
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
+            return;
+        }
+
+        uint32_t direccion_local = dir_actual - ms->offset_global;
+        uint32_t restante_en_ms = ms->tamanio - direccion_local;
+        uint32_t restante_total = tamanio - leido;
+        uint32_t lectura = (restante_en_ms < ms->restante_total) ? restante_en_ms : restante_total;
+
+        void* lectura_parcial = leer_de_ms(km, ms, direccion_local, lectura);
+        if(parcial == NULL){
+            free(resultado);
+            t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas específico
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
+            return;
+        }
+
+        memcpy(resultado + leido, parcial, lectura);
+        free(lectura_parcial);
+
+        leido += lectura;
+    }
+
     t_paquete *resp = crear_paquete(KM_RESPONSE_READ);
-    agregar_a_paquete(resp, datos, size);
+    agregar_a_paquete(resp, resultado, tamanio);
     enviar_paquete(resp, socket_cliente);
     eliminar_paquete(resp);
-    free(datos);
+    free(resultado);
+}
+
+void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, uint32_t tamanio){
+
+    pthread_mutex_lock(&ms->mutex_ms);
+
+    t_paquete* paquete = crear_paquete(MS_READ);
+    agregar_a_paquete(paquete, &direccion_local, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
+    enviar_paquete(paquete, ms->socket_ms);
+    eliminar_paquete(paquete);
+
+    t_list* respuesta = recibir_paquete(ms->socket_ms);
+    if(respuesta == NULL){
+        pthread_mutex_unlock(&ms->mutex_ms);
+        manejar_desconexion_ms(km, ms);
+        return NULL;
+    }
+    int codOp = *(int*)list_get(respuesta, 0);
+    if(codOp != RESPONSE_MS_READ){
+        pthread_mutex_unlock(&ms->mutex_ms);
+        log_error(km->logger, "Se esperaba MS_RESPONSE_READ y llegó: %d", codOp);
+        list_destroy_and_destroy_elements(respuesta, free);
+        //TODO considerar otros opCod o manejar la desconexion
+        return NULL;
+    }
+
+    void* datos = malloc(tamanio);
+    memcpy(datos, list_get(respuesta, 1), tamanio);
+    list_destroy_and_destroy_elements(respuesta, free);
+
+    pthread_mutex_unlock(&ms->mutex_ms);
+
+    return datos;
 }
 
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-     /* mock: responde OK sin escribir memoria real */
-    uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t addr = *(uint32_t*)list_get(paquete, 2);
-    uint32_t size = *(uint32_t*)list_get(paquete, 3);
 
-    //ahora addr es direccion logica, en el Checkpoint 3 CPU emula MMU y traduce a fisica
-    log_info(km->logger, "## PID: %u - Escritura - Dir. Fisica: %u - Tamanio: %u", pid, addr, size);
-    t_paquete* respuesta = crear_paquete(KM_OK);
-    enviar_paquete(respuesta, socket_cliente);
-    eliminar_paquete(respuesta);
 }
 
+
+void* escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, uint32_t tamanio, void* datos){
+
+}
+
+
+t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica){
+    t_memory_stick_km* ms_buscado = NULL;
+
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    for (int i = 0; i < list_size(km->memory_sticks); i++){
+        t_memory_stick_km* ms = list_get(km->memory_sticks, i);
+        if(dir_fisica >= ms->offset_global && dir_fisica < ms->offset_global + ms->tamanio){
+            ms_buscado = ms;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    return ms_buscado;
+}
 

@@ -41,11 +41,18 @@ typedef struct {
 } t_proceso_km;
 
 typedef struct {
+    int id_segmento;
+    uint32_t base;
+    uint32_t limite;
+} t_segmento_km;
+
+typedef struct {
     int socket_ms;
     uint32_t tamanio;
     uint32_t offset_global;
     pthread_mutex_t mutex_ms;
 } t_memory_stick_km;
+
 
 //inicio y confirmacion
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
@@ -69,12 +76,20 @@ void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* p
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
 void manejar_get_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
-//TODO: estos dos son de KS
+
+//TODO: estos dos son de KS y CPU
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
 //Memory sticks
 t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
+t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
+void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
+void* escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, uint32_t tamanio, void* datos);
+void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
+
+
+
 
 //KS
 void notificar_memoria_disponible(t_kernel_memory* km);
