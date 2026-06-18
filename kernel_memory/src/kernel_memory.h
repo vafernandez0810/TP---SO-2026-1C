@@ -82,13 +82,12 @@ void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
 //Memory sticks
-t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
+//t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
+void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
 t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
-void* escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, uint32_t tamanio, void* datos);
+bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio);
 void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
-
-
 
 
 //KS

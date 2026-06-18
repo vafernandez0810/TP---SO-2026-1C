@@ -279,7 +279,7 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
     list_destroy_and_destroy_elements(paquete, free);
 
-    t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
+    registrar_memory_stick(km, socket_cliente, tamanio);
 
     notificar_memoria_disponible(km);
     /* TODO considerar el manejo de desconexion desde el recv del leer/escribir/copiar
@@ -312,7 +312,7 @@ void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms){
     pthread_mutex_unlock(&km->mutex_memory_sticks);
 
     pthread_mutex_destroy(&ms->mutex_ms);
-    close(socket_cliente);//TODO resolver este socket cliente
+    close(ms->socket_ms);//TODO resolver este socket cliente
     free(ms);
 
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
@@ -344,7 +344,7 @@ void notificar_bsod(t_kernel_memory* km){
     eliminar_paquete(paquete);
 }
 
-t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
+void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
     t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));
     nuevo_ms ->socket_ms = socket_cliente;
     nuevo_ms ->tamanio = tamanio;
@@ -365,7 +365,6 @@ t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_client
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
 
-    return nuevo_ms;
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
@@ -523,12 +522,12 @@ void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
         }
 
         uint32_t direccion_local = dir_actual - ms->offset_global;
-        uint32_t restante_en_ms = ms->tamanio - direccion_local;
-        uint32_t restante_total = tamanio - leido;
-        uint32_t lectura = (restante_en_ms < ms->restante_total) ? restante_en_ms : restante_total;
+        uint32_t esp_restante_en_ms = ms->tamanio - direccion_local;
+        uint32_t restante_escribir = tamanio - leido;
+        uint32_t lectura = (esp_restante_en_ms < restante_escribir) ? esp_restante_en_ms : restante_escribir;
 
         void* lectura_parcial = leer_de_ms(km, ms, direccion_local, lectura);
-        if(parcial == NULL){
+        if(lectura_parcial == NULL){
             free(resultado);
             t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas específico
             enviar_paquete(error, socket_cliente);
@@ -536,7 +535,7 @@ void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
             return;
         }
 
-        memcpy(resultado + leido, parcial, lectura);
+        memcpy(resultado + leido, lectura_parcial, lectura);
         free(lectura_parcial);
 
         leido += lectura;
@@ -584,12 +583,81 @@ void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion
 }
 
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
+    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);
+    uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
+    void* datos = list_get(paquete, 4);
+    uint32_t escrito = 0;
+
+    log_info(km->logger, "## PID: %u - Escritura - Dir. Fisica: %u - Tamanio: %u", pid, dir_fisica, tamanio);
+
+    while(escrito < tamanio){
+        uint32_t dir_actual = dir_fisica + escrito;
+
+        t_memory_stick_km* ms = buscar_ms(km, dir_actual);
+        if(ms == NULL){
+            log_error(km->logger, "No se encontró MS con esa direccion fisica");
+            t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas específico 
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
+            return;
+        }
+
+        uint32_t direccion_local = dir_actual - ms->offset_global;
+        uint32_t esp_restante_en_ms = ms->tamanio - direccion_local;
+        uint32_t restante_escribir = tamanio - escrito;
+        uint32_t escritura = (esp_restante_en_ms < restante_escribir) ? esp_restante_en_ms : restante_escribir;
+
+        bool resultado = escribir_en_ms(km, ms, direccion_local, (char*)datos + escrito, escritura);
+
+        if(!resultado){
+            t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas específico
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
+            return;
+        }
+
+        escrito += escritura;
+    }
+
+    t_paquete *resp = crear_paquete(KM_OK);//considerar usar un copOp de error, hablar con marcus
+    enviar_paquete(resp, socket_cliente);
+    eliminar_paquete(resp);
+
 
 }
 
 
-void* escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, uint32_t tamanio, void* datos){
+bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio){
+    pthread_mutex_lock(&ms->mutex_ms);
 
+    t_paquete* paquete = crear_paquete(MS_WRITE);
+    agregar_a_paquete(paquete, &direccion_local, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));
+    agregar_a_paquete(paquete, datos, tamanio);
+    enviar_paquete(paquete, ms->socket_ms);
+    eliminar_paquete(paquete);
+
+    t_list* respuesta = recibir_paquete(ms->socket_ms);
+    if(respuesta == NULL){
+        pthread_mutex_unlock(&ms->mutex_ms);
+        manejar_desconexion_ms(km, ms);
+        return false;
+    }
+    int codOp = *(int*)list_get(respuesta, 0);
+
+    list_destroy_and_destroy_elements(respuesta, free);
+
+    if(codOp != RESPONSE_MS_WRITE_OK){
+        pthread_mutex_unlock(&ms->mutex_ms);
+        log_error(km->logger, "Se esperaba MS_RESPONSE_READ y llegó: %d", codOp);
+        manejar_desconexion_ms(km, ms);
+        //TODO considerar otros opCod o manejar la desconexion
+        return false;
+    }
+    pthread_mutex_unlock(&ms->mutex_ms);
+
+    return true;
 }
 
 
