@@ -85,8 +85,9 @@ void op_jnz(t_cpu* cpu, Instruccion* inst)
 
 void op_copy_memory(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t val = leer_registro(cpu, inst->val1);
-    escribir_registro(cpu, inst->val2, (uint32_t)val);
+    uint8_t *val = getRegistro(cpu, inst->val1);
+    // escribir_registro(cpu, inst->val2, (uint32_t)val);
+
     cpu->contexto->pc++;
 }
 
@@ -144,40 +145,38 @@ void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
 
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val2);
-    if (dir < 0) dir = atoi(inst->val2);
 
-    t_paquete* p = crear_paquete(KM_READ_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
+    uint32_t * regDestino =  getRegistroExtendido(cpu, inst->val1 );
+    uint8_t  regOrigen = cpu->contexto->si;
+    *regDestino = (uint32_t)regOrigen;
 
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-    if (resp && *(int*)list_get(resp, 0) == KM_RESPONSE_READ) {
-        uint32_t valor = *(uint32_t*) list_get(resp, 1);
-        escribir_registro(cpu, inst->val1, valor);
-    }
-    if (resp) list_destroy_and_destroy_elements(resp, free);
     cpu->contexto->pc++;
 }
 
 void op_mov_out(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val1);
-    if (dir < 0) dir = atoi(inst->val1);
-    int64_t val = leer_registro(cpu, inst->val2);
-    if (val < 0) val = atoi(inst->val2);
+    uint32_t *regOrigen  =  getRegistroExtendido(cpu, inst->val1 );
+    uint32_t  regDestino = cpu->contexto->di;
 
-    t_paquete* p = crear_paquete(KM_WRITE_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir, v = (uint32_t)val;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    agregar_a_paquete(p, &v, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
+    // llamar al traductor de direcciones
+
+    // guardo el dato en DI
+    *regOrigen = regDestino;
     cpu->contexto->pc++;
+
+    // int64_t dir = leer_registro(cpu, inst->val1);
+    // if (dir < 0) dir = atoi(inst->val1);
+    // int64_t val = leer_registro(cpu, inst->val2);
+    // if (val < 0) val = atoi(inst->val2);
+
+    // t_paquete* p = crear_paquete(KM_WRITE_MEM);
+    // agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    // uint32_t d = (uint32_t)dir, v = (uint32_t)val;
+    // agregar_a_paquete(p, &d, sizeof(uint32_t));
+    // agregar_a_paquete(p, &v, sizeof(uint32_t));
+    // enviar_paquete(p, cpu->socket_kernel_memory);
+    // eliminar_paquete(p);
+
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
