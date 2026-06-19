@@ -68,6 +68,21 @@ typedef enum
     //MS
     MS_READ,
     MS_WRITE,
+
+    // CPU -> KM: operaciones de memoria de segmentos
+    KM_MEM_ALLOC,       // [pid(int), id_segmento(uint32_t), tamanio(uint32_t)]
+    KM_MEM_FREE,        // [pid(int), id_segmento(uint32_t)]
+
+    // KM -> KS: compactación
+    KM_NEED_COMPACTION, // KM pide a KS desalojar todas las CPUs
+    KS_COMPACTION_OK,   // KS confirma que todas las CPUs fueron desalojadas
+    KM_COMPACTION_DONE, // KM informa que la compactación terminó
+
+    // KM -> CPU: error de memoria (seg fault, sin espacio)
+    KM_MEM_ERROR,
+
+    // KS -> KM: ciclo de vida de procesos
+    KS_FINALIZAR_PROCESO,  // [pid(int)] – KS le pide a KM liberar toda la memoria del proceso
 } op_code;
 
 #endif 

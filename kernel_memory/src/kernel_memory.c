@@ -46,20 +46,9 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
     km->memoria_total = 0;
     pthread_mutex_init(&km->mutex_procesos, NULL);
     pthread_mutex_init(&km->mutex_memory_sticks, NULL);
-
-    /*
-        t_proceso_km* proceso = malloc(sizeof(t_proceso_km));
-
-    proceso->pid = 0;
-    proceso->instrucciones = NULL;
-    proceso->cantidad_instrucciones = 0;
-    proceso->contexto = crear_contexto();
-    proceso->segmentos = list_create();
-
-    proceso->contexto->pc=5;
-    proceso->contexto->ax=10;
-    proceso->contexto->eax=999;
-    */
+    pthread_mutex_init(&km->mutex_compaction, NULL);
+    pthread_cond_init(&km->cond_compaction_done, NULL);
+    km->compaction_done = false;
     return km;
 }
 
@@ -123,7 +112,9 @@ void* hilo_atender_cliente (void* arg){
     switch(codOp)
     {
         case KS_HANDSHAKE:
+            km->socket_ks = socket_cliente;
             atender_kernel_scheduler(km, socket_cliente);
+            km->socket_ks = -1; // KS se desconectó
             return NULL;
 
         case SWAP_HANDSHAKE:
@@ -164,18 +155,23 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
-            case KS_REQUEST:
-                log_info(km->logger, "KS_REQUEST recibido");
-                break;
-
             case KS_CREAR_PROCESO:
-                log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
 
             case KM_FREE_SPACE_QUERY:
-                log_info(km->logger, "KM_FREE_SPACE_QUERY recibido");
                 manejar_free_space_query(km, socket_cliente, paquete);
+                break;
+
+            case KS_COMPACTION_OK:
+                pthread_mutex_lock(&km->mutex_compaction);
+                km->compaction_done = true;
+                pthread_cond_signal(&km->cond_compaction_done);
+                pthread_mutex_unlock(&km->mutex_compaction);
+                break;
+
+            case KS_FINALIZAR_PROCESO:
+                manejar_finalizar_proceso(km, socket_cliente, paquete);
                 break;
 
             default:
@@ -187,8 +183,7 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
 }
 
 void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    /* mock: retorna un valor fijo de espacio libre */
-    uint32_t espacio_libre = 999999;
+    uint32_t espacio_libre = calcular_espacio_libre(km);
     t_paquete *resp = crear_paquete(KM_RESPONSE_FREE_SPACE);
     agregar_a_paquete(resp, &espacio_libre, sizeof(uint32_t));
     enviar_paquete(resp, socket_cliente);
@@ -266,12 +261,12 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
     }
 }
 
-// MS nunca tiene iniciativa propia, no tiene sentido que KM espere un codOp de el
-// Al contrario, KM manda al MS codOp de lectura/escritura, y el MS responde con un codOp de respuesta o error.
+// KM inicia la comunicación con MS (envía MS_READ/MS_WRITE);
+// la desconexión se detecta cuando esas operaciones fallan.
 void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     t_list* paquete = recibir_paquete(socket_cliente);
     if (paquete == NULL) {
-        log_error(km->logger, "CPU se desconectó");
+        log_error(km->logger, "MS se desconectó antes de enviar tamanio");
         close(socket_cliente);
         return;
     }
@@ -286,54 +281,22 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
     list_destroy_and_destroy_elements(paquete, free);
 
-    t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
-
-    //TODO: implementar notificacion a KS de que hay mas memoria dispo
-    //** void* notificar_memoria_disponible(km, memoria total o nueva cantidad dispo?) **/
-
-    while (1) {
-        t_list* paquete = recibir_paquete(socket_cliente);
-        if (paquete == NULL) {
-            log_error(km->logger, "## Memory Stick offset=%u se desconectó", ms->offset_global);
-            
-            pthread_mutex_lock(&km->mutex_memory_sticks);
-            km->memoria_total -= ms->tamanio;
-            for(int i=0; i < list_size(km->memory_sticks); i++){
-                if(list_get(km->memory_sticks, i) == ms){
-                    list_remove(km->memory_sticks, i);
-                    break;
-                }
-            }
-            pthread_mutex_unlock(&km->mutex_memory_sticks);
-
-            pthread_mutex_destroy(&ms->mutex_ms);
-            free(ms);
-
-            log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
-
-            //TODO: implementar notificacion a KS de BSOD
-            //** void* notificar_bsod(km) **/
-
-            close(socket_cliente);
-            return;
-        }
-        list_destroy_and_destroy_elements(paquete, free);
-
-    }
+    registrar_memory_stick(km, socket_cliente, tamanio);
+    notificar_ks_mem_dispo(km);
+    // este hilo termina; la desconexión se detecta en leer/escribir_bytes_fisico
 }
 
 t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
     t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));
-    nuevo_ms ->socket_ms = socket_cliente;
-    nuevo_ms ->tamanio = tamanio;
+    nuevo_ms->socket_ms = socket_cliente;
+    nuevo_ms->tamanio   = tamanio;
+    pthread_mutex_init(&nuevo_ms->mutex_ms, NULL);
 
     pthread_mutex_lock(&km->mutex_memory_sticks);
-    nuevo_ms -> offset_global = km->memoria_total;
+    nuevo_ms->offset_global = km->memoria_total;
     list_add(km->memory_sticks, nuevo_ms);
     km->memoria_total += tamanio;
     pthread_mutex_unlock(&km->mutex_memory_sticks);
-
-    pthread_mutex_init(&nuevo_ms -> mutex_ms, NULL);
 
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
@@ -342,8 +305,8 @@ t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_client
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
-    //falta incorporar el ID del cpu
-    log_info(km->logger, "## CPU <ID CPU> Conectada");
+    // El ID de CPU se obtiene del handshake CPU_KM_HANDSHAKE que trae el id
+    log_info(km->logger, "## CPU Conectada - socket %d", socket_cliente);
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
@@ -354,30 +317,27 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
-            case CPU_KM_REQUEST:
-                log_info(km->logger, "CPU_KM_REQUEST recibido");
-                break;
             case KM_FETCH_INSTRUCTION:
-                log_info(km->logger, "KM_FETCH_INSTRUCTION recibido");
                 manejar_fetch_instruction(km, socket_cliente, paquete);
                 break;
             case KM_GET_CONTEXTO:
-                log_info(km->logger, "KM_GET_CONTEXTO recibido");
                 manejar_get_contexto(km, socket_cliente, paquete);
                 break;
             case KM_SET_CONTEXTO:
-                log_info(km->logger, "kM_SET_CONTEXTO recibido");
                 manejar_set_contexto(km, socket_cliente, paquete);
                 break;
             case KM_READ_MEM:
-                log_info(km->logger, "KM_READ_MEM recibido");
                 manejar_read_mem(km, socket_cliente, paquete);
                 break;
             case KM_WRITE_MEM:
-                log_info(km->logger, "KM_WRITE_MEM recibido");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
-
+            case KM_MEM_ALLOC:
+                manejar_mem_alloc(km, socket_cliente, paquete);
+                break;
+            case KM_MEM_FREE:
+                manejar_mem_free(km, socket_cliente, paquete);
+                break;
             default:
                 log_info(km->logger, "CPU opcode desconocido: %d", codOp);
                 break;
@@ -460,7 +420,7 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
         return;
     }
 
-    free(proceso->contexto); //libera el contexto anterior para evitar memory leak
+    free(proceso->contexto); //libera el contexto anterior
     proceso->contexto = deserializar_contexto(streamDatos); //nuevo contexto q hace un nuevo malloc
     log_info(km->logger, "## PID: %d - Contexto de ejecucion: PC: %d - AX: %d - BX: %d - CX: %d - DX: %d - EAX: %d - EBX: %d - ECX: %d - EDX: %d - SI: %d - DI: %d",
             pid, proceso->contexto->pc, proceso->contexto->ax, proceso->contexto->bx, proceso->contexto->cx, proceso->contexto->dx, proceso->contexto->eax, proceso->contexto->ebx, proceso->contexto->ecx, proceso->contexto->edx, proceso->contexto->si, proceso->contexto->di);
@@ -473,34 +433,517 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 }
 
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    /* mock: responde OK sin leer memoria real */
-    uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t addr = *(uint32_t*)list_get(paquete, 2);
-    uint32_t size = *(uint32_t*)list_get(paquete, 3);
+    int      pid       = *(int*)     list_get(paquete, 1);
+    uint32_t dir_logica = *(uint32_t*)list_get(paquete, 2);
+    uint32_t tamanio   = sizeof(uint32_t); // MOV_IN lee un uint32_t
 
-    //ahora addr es direccion logica, en el Checkpoint 3 CPU emula MMU y traduce a fisica
-    log_info(km->logger, "## PID: %u - Lectura - Dir. Fisica: %u - Tamanio: %u", pid, addr, size);
+    int64_t dir_fisica = traducir_dir_logica(km, pid, dir_logica, tamanio);
 
-    /* retornar 'size' bytes en cero (mock) */
-    void *datos = calloc(1, size);
-    t_paquete *resp = crear_paquete(KM_RESPONSE_READ);
-    agregar_a_paquete(resp, datos, size);
+    if (dir_fisica < 0) {
+        log_error(km->logger, "## PID: %d - SEG_FAULT en lectura dir_logica=%u", pid, dir_logica);
+        t_paquete* resp = crear_paquete(KM_MEM_ERROR);
+        enviar_paquete(resp, socket_cliente);
+        eliminar_paquete(resp);
+        return;
+    }
+
+    log_info(km->logger, "## PID: %d - Lectura - Dir. Fisica: %u - Tamanio: %u",
+             pid, (uint32_t)dir_fisica, tamanio);
+
+    uint32_t valor = 0;
+    if (!leer_bytes_fisico(km, (uint32_t)dir_fisica, &valor, tamanio)) {
+        t_paquete* resp = crear_paquete(KM_MEM_ERROR);
+        enviar_paquete(resp, socket_cliente);
+        eliminar_paquete(resp);
+        return;
+    }
+
+    t_paquete* resp = crear_paquete(KM_RESPONSE_READ);
+    agregar_a_paquete(resp, &valor, sizeof(uint32_t));
     enviar_paquete(resp, socket_cliente);
     eliminar_paquete(resp);
-    free(datos);
 }
 
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-     /* mock: responde OK sin escribir memoria real */
-    uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t addr = *(uint32_t*)list_get(paquete, 2);
-    uint32_t size = *(uint32_t*)list_get(paquete, 3);
+    int      pid        = *(int*)     list_get(paquete, 1);
+    uint32_t dir_logica = *(uint32_t*)list_get(paquete, 2);
+    uint32_t valor      = *(uint32_t*)list_get(paquete, 3);
+    uint32_t tamanio    = sizeof(uint32_t); // MOV_OUT escribe un uint32_t
 
-    //ahora addr es direccion logica, en el Checkpoint 3 CPU emula MMU y traduce a fisica
-    log_info(km->logger, "## PID: %u - Escritura - Dir. Fisica: %u - Tamanio: %u", pid, addr, size);
-    t_paquete* respuesta = crear_paquete(KM_OK);
-    enviar_paquete(respuesta, socket_cliente);
-    eliminar_paquete(respuesta);
+    int64_t dir_fisica = traducir_dir_logica(km, pid, dir_logica, tamanio);
+
+    if (dir_fisica < 0) {
+        log_error(km->logger, "## PID: %d - SEG_FAULT en escritura dir_logica=%u", pid, dir_logica);
+        // CPU no espera respuesta para KM_WRITE_MEM
+        return;
+    }
+
+    log_info(km->logger, "## PID: %d - Escritura - Dir. Fisica: %u - Tamanio: %u",
+             pid, (uint32_t)dir_fisica, tamanio);
+
+    escribir_bytes_fisico(km, (uint32_t)dir_fisica, &valor, tamanio);
+    // CPU (op_mov_out) no espera respuesta, no enviar nada
 }
 
+// Libera espacio ocupado por segmentos del proceso, y luego elimina el proceso de la lista.
+uint32_t calcular_espacio_libre(t_kernel_memory* km) {
+    uint32_t usado = 0;
 
+    pthread_mutex_lock(&km->mutex_procesos);
+    for (int i = 0; i < list_size(km->procesos); i++) {
+        t_proceso_km* proc = list_get(km->procesos, i);
+        for (int j = 0; j < list_size(proc->segmentos); j++) {
+            t_segmento* seg = list_get(proc->segmentos, j);
+            usado += seg->limite;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    uint32_t total = km->memoria_total;
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    return (total > usado) ? (total - usado) : 0;
+}
+//Función de comparación para ordenar segmentos por dirección base (de menor a mayor).
+static bool segmento_menor_base(void* a, void* b) {
+    return ((t_segmento*)a)->base < ((t_segmento*)b)->base;
+}
+
+//Retorna la dirección física de inicio del mejor hueco, o -1 si no hay.
+int32_t encontrar_hueco(t_kernel_memory* km, uint32_t tamanio) {
+    t_list* todos = list_create();
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    for (int i = 0; i < list_size(km->procesos); i++) {
+        t_proceso_km* proc = list_get(km->procesos, i);
+        for (int j = 0; j < list_size(proc->segmentos); j++) {
+            list_add(todos, list_get(proc->segmentos, j));
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    list_sort(todos, segmento_menor_base);
+
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    uint32_t mem_total = km->memoria_total;
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    bool best_fit = (strcmp(km->allocation_strategy, "BEST") == 0);
+    int32_t  mejor_base  = -1;
+    uint32_t mejor_size  = best_fit ? UINT32_MAX : 0;
+
+    uint32_t cursor = 0;
+    int n = list_size(todos);
+
+    for (int i = 0; i <= n; i++) {
+        uint32_t hole_start = cursor;
+        uint32_t hole_end;
+
+        if (i < n) {
+            t_segmento* seg = list_get(todos, i);
+            hole_end = seg->base;
+            cursor   = seg->base + seg->limite;
+        } else {
+            hole_end = mem_total;
+        }
+
+        if (hole_end <= hole_start) continue;
+        uint32_t hole_size = hole_end - hole_start;
+
+        if (hole_size >= tamanio) {
+            if (best_fit) {
+                if (hole_size < mejor_size) {
+                    mejor_size = hole_size;
+                    mejor_base = (int32_t)hole_start;
+                }
+            } else { // WORST FIT
+                if (hole_size > mejor_size) {
+                    mejor_size = hole_size;
+                    mejor_base = (int32_t)hole_start;
+                }
+            }
+        }
+    }
+
+    list_destroy(todos); // solo destruye la lista, no los elementos (son punteros compartidos)
+    return mejor_base;
+}
+
+//Traduccion de memoria logica a fisica: devuelve la dir fisica o -1 si hay error (SEG_FAULT)
+int64_t traducir_dir_logica(t_kernel_memory* km, int pid, uint32_t dir_logica, uint32_t tamanio) {
+    uint32_t num_segmento   = dir_logica / (uint32_t)km->segment_max_size;
+    uint32_t desplazamiento = dir_logica % (uint32_t)km->segment_max_size;
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    t_proceso_km* proceso = buscar_proceso(km, pid);
+    if (!proceso) {
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "## PID: %d no encontrado en traduccion", pid);
+        return -1;
+    }
+
+    t_segmento* seg = NULL;
+    for (int i = 0; i < list_size(proceso->segmentos); i++) {
+        t_segmento* s = list_get(proceso->segmentos, i);
+        if (s->id == num_segmento) { seg = s; break; }
+    }
+
+    if (!seg) {
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "## PID: %d - Segmento %u no existe (SEG_FAULT)", pid, num_segmento);
+        return -1;
+    }
+
+    if (desplazamiento + tamanio > seg->limite) {
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "## PID: %d - Acceso fuera del segmento %u (SEG_FAULT)", pid, num_segmento);
+        return -1;
+    }
+
+    uint32_t dir_fisica = seg->base + desplazamiento;
+    pthread_mutex_unlock(&km->mutex_procesos);
+    return (int64_t)dir_fisica;
+}
+
+//Maneja la desconexión de un Memory Stick: lo elimina de la lista, libera recursos y notifica al KS.
+void manejar_ms_desconexion(t_kernel_memory* km, t_memory_stick_km* ms_fail) {
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    bool encontrado = false;
+    for (int i = 0; i < list_size(km->memory_sticks); i++) {
+        if (list_get(km->memory_sticks, i) == ms_fail) {
+            list_remove(km->memory_sticks, i);
+            km->memoria_total -= ms_fail->tamanio;
+            encontrado = true;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    if (!encontrado) return; // ya fue manejado por otro hilo
+
+    log_error(km->logger, "Memory Stick (offset=%u) desconectada - Blue Screen of Death inminente",
+              ms_fail->offset_global);
+
+    pthread_mutex_destroy(&ms_fail->mutex_ms);
+    close(ms_fail->socket_ms);
+    free(ms_fail);
+
+    notificar_ks_blue_screen(km);
+}
+//Lee o escribe en memoria física, manejando la lógica de dividir la operación si cruza límites de Memory Stick,
+bool leer_bytes_fisico(t_kernel_memory* km, uint32_t dir_fisica, void* buffer, uint32_t tamanio) {
+    uint32_t leidos = 0;
+
+    while (leidos < tamanio) {
+        t_memory_stick_km* ms_actual = NULL;
+
+        pthread_mutex_lock(&km->mutex_memory_sticks);
+        for (int i = 0; i < list_size(km->memory_sticks); i++) {
+            t_memory_stick_km* ms = list_get(km->memory_sticks, i);
+            uint32_t cur = dir_fisica + leidos;
+            if (cur >= ms->offset_global && cur < ms->offset_global + ms->tamanio) {
+                ms_actual = ms;
+                break;
+            }
+        }
+        pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+        if (!ms_actual) {
+            log_error(km->logger, "No se encontro MS para dir_fisica=%u", dir_fisica + leidos);
+            return false;
+        }
+
+        uint32_t local_addr    = (dir_fisica + leidos) - ms_actual->offset_global;
+        uint32_t bytes_en_ms   = ms_actual->tamanio - local_addr;
+        uint32_t bytes_a_leer  = (tamanio - leidos < bytes_en_ms) ? (tamanio - leidos) : bytes_en_ms;
+
+        pthread_mutex_lock(&ms_actual->mutex_ms);
+        t_paquete* p = crear_paquete(MS_READ);
+        agregar_a_paquete(p, &local_addr,   sizeof(uint32_t));
+        agregar_a_paquete(p, &bytes_a_leer, sizeof(uint32_t));
+        enviar_paquete(p, ms_actual->socket_ms);
+        eliminar_paquete(p);
+
+        t_list* resp = recibir_paquete(ms_actual->socket_ms);
+        bool ok = false;
+        if (resp) {
+            int cod = *(int*)list_get(resp, 0);
+            if (cod == RESPONSE_MS_READ) {
+                void* datos = list_get(resp, 1);
+                memcpy((char*)buffer + leidos, datos, bytes_a_leer);
+                ok = true;
+            }
+            list_destroy_and_destroy_elements(resp, free);
+        }
+        pthread_mutex_unlock(&ms_actual->mutex_ms);
+
+        if (!ok) {
+            manejar_ms_desconexion(km, ms_actual);
+            return false;
+        }
+        leidos += bytes_a_leer;
+    }
+    return true;
+}
+//Lee o escribe en memoria física, manejando la lógica de dividir la operación si cruza límites de Memory Stick, 
+//y maneja errores/desconexiones.
+bool escribir_bytes_fisico(t_kernel_memory* km, uint32_t dir_fisica, void* buffer, uint32_t tamanio) {
+    uint32_t escritos = 0;
+
+    while (escritos < tamanio) {
+        t_memory_stick_km* ms_actual = NULL;
+
+        pthread_mutex_lock(&km->mutex_memory_sticks);
+        for (int i = 0; i < list_size(km->memory_sticks); i++) {
+            t_memory_stick_km* ms = list_get(km->memory_sticks, i);
+            uint32_t cur = dir_fisica + escritos;
+            if (cur >= ms->offset_global && cur < ms->offset_global + ms->tamanio) {
+                ms_actual = ms;
+                break;
+            }
+        }
+        pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+        if (!ms_actual) {
+            log_error(km->logger, "No se encontro MS para escritura dir_fisica=%u", dir_fisica + escritos);
+            return false;
+        }
+
+        uint32_t local_addr      = (dir_fisica + escritos) - ms_actual->offset_global;
+        uint32_t bytes_en_ms     = ms_actual->tamanio - local_addr;
+        uint32_t bytes_a_escribir = (tamanio - escritos < bytes_en_ms) ? (tamanio - escritos) : bytes_en_ms;
+
+        pthread_mutex_lock(&ms_actual->mutex_ms);
+        t_paquete* p = crear_paquete(MS_WRITE);
+        agregar_a_paquete(p, &local_addr,       sizeof(uint32_t));
+        agregar_a_paquete(p, &bytes_a_escribir, sizeof(uint32_t));
+        agregar_a_paquete(p, (char*)buffer + escritos, bytes_a_escribir);
+        enviar_paquete(p, ms_actual->socket_ms);
+        eliminar_paquete(p);
+
+        t_list* resp = recibir_paquete(ms_actual->socket_ms);
+        bool ok = false;
+        if (resp) {
+            int cod = *(int*)list_get(resp, 0);
+            ok = (cod == RESPONSE_MS_WRITE_OK);
+            list_destroy_and_destroy_elements(resp, free);
+        }
+        pthread_mutex_unlock(&ms_actual->mutex_ms);
+
+        if (!ok) {
+            manejar_ms_desconexion(km, ms_actual);
+            return false;
+        }
+        escritos += bytes_a_escribir;
+    }
+    return true;
+}
+
+//Maneja la solicitud de MEM_ALLOC: encuentra un hueco, asigna el segmento al proceso, y responde al CPU. 
+//Si no hay espacio, responde error.
+void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete) {
+    int      pid         = *(int*)     list_get(paquete, 1);
+    uint32_t id_segmento = *(uint32_t*)list_get(paquete, 2);
+    uint32_t tamanio     = *(uint32_t*)list_get(paquete, 3);
+
+    if (tamanio > (uint32_t)km->segment_max_size) {
+        log_error(km->logger, "## PID: %d - MEM_ALLOC: tamanio %u > SEGMENT_MAX_SIZE %d",
+                  pid, tamanio, km->segment_max_size);
+        t_paquete* resp = crear_paquete(KM_MEM_ERROR);
+        enviar_paquete(resp, socket_cliente);
+        eliminar_paquete(resp);
+        return;
+    }
+
+    int32_t base = encontrar_hueco(km, tamanio);
+
+    if (base < 0) {
+        uint32_t libre = calcular_espacio_libre(km);
+        if (libre >= tamanio) {
+            // Hay espacio pero fragmentado: solicitar compactación
+            solicitar_compactacion(km);
+            base = encontrar_hueco(km, tamanio);
+        }
+    }
+
+    if (base < 0) {
+        log_error(km->logger, "## PID: %d - Sin espacio para segmento %u (tam=%u)",
+                  pid, id_segmento, tamanio);
+        t_paquete* resp = crear_paquete(KM_MEM_ERROR);
+        enviar_paquete(resp, socket_cliente);
+        eliminar_paquete(resp);
+        return;
+    }
+
+    t_segmento* seg = malloc(sizeof(t_segmento));
+    seg->id     = id_segmento;
+    seg->base   = (uint32_t)base;
+    seg->limite = tamanio;
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    t_proceso_km* proceso = buscar_proceso(km, pid);
+    if (!proceso) {
+        pthread_mutex_unlock(&km->mutex_procesos);
+        free(seg);
+        log_error(km->logger, "## PID: %d no encontrado en MEM_ALLOC", pid);
+        t_paquete* resp = crear_paquete(KM_MEM_ERROR);
+        enviar_paquete(resp, socket_cliente);
+        eliminar_paquete(resp);
+        return;
+    }
+    list_add(proceso->segmentos, seg);
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    log_info(km->logger, "## PID: %d - Segmento Creado %u - Tamaño: %u",
+             pid, id_segmento, tamanio);
+
+    t_paquete* resp = crear_paquete(KM_OK);
+    enviar_paquete(resp, socket_cliente);
+    eliminar_paquete(resp);
+}
+//Maneja la solicitud de MEM_FREE: libera el segmento del proceso. 
+void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete) {
+    int      pid         = *(int*)     list_get(paquete, 1);
+    uint32_t id_segmento = *(uint32_t*)list_get(paquete, 2);
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    t_proceso_km* proceso = buscar_proceso(km, pid);
+    if (!proceso) {
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "## PID: %d no encontrado en MEM_FREE", pid);
+        t_paquete* resp = crear_paquete(KM_MEM_ERROR);
+        enviar_paquete(resp, socket_cliente);
+        eliminar_paquete(resp);
+        return;
+    }
+
+    for (int i = 0; i < list_size(proceso->segmentos); i++) {
+        t_segmento* seg = list_get(proceso->segmentos, i);
+        if (seg->id == id_segmento) {
+            list_remove(proceso->segmentos, i);
+            log_info(km->logger, "## PID: %d - Segmento %u liberado", pid, id_segmento);
+            free(seg);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    t_paquete* resp = crear_paquete(KM_OK);
+    enviar_paquete(resp, socket_cliente);
+    eliminar_paquete(resp);
+}
+
+//Función de compactación: mueve los segmentos para eliminar fragmentación, actualizando sus direcciones base.
+void compactar_memoria(t_kernel_memory* km) {
+    // Recolectar todos los segmentos de todos los procesos
+    t_list* todos = list_create();
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    for (int i = 0; i < list_size(km->procesos); i++) {
+        t_proceso_km* proc = list_get(km->procesos, i);
+        for (int j = 0; j < list_size(proc->segmentos); j++) {
+            list_add(todos, list_get(proc->segmentos, j));
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    // Ordenar por dirección física base
+    list_sort(todos, segmento_menor_base);
+
+    uint32_t cursor = 0;
+    for (int i = 0; i < list_size(todos); i++) {
+        t_segmento* seg = list_get(todos, i);
+        if (seg->base != cursor) {
+            void* buf = malloc(seg->limite);
+            leer_bytes_fisico(km,  seg->base, buf, seg->limite);
+            escribir_bytes_fisico(km, cursor,    buf, seg->limite);
+            free(buf);
+            seg->base = cursor;
+        }
+        cursor += seg->limite;
+    }
+
+    list_destroy(todos);
+    log_info(km->logger, "Compactación completada. Bytes usados: %u", cursor);
+}
+//Solicita al KS que desaloje las CPUs para realizar la compactación, 
+//espera confirmación, ejecuta la compactación, y luego notifica al KS que terminó.
+void solicitar_compactacion(t_kernel_memory* km) {
+    if (km->socket_ks < 0) {
+          compactar_memoria(km);
+        return;
+    }
+
+    // Pedir a KS que desaloje todas las CPUs
+    t_paquete* p = crear_paquete(KM_NEED_COMPACTION);
+    enviar_paquete(p, km->socket_ks);
+    eliminar_paquete(p);
+
+    // Esperar confirmación de que todas las CPUs fueron desalojadas
+    pthread_mutex_lock(&km->mutex_compaction);
+    km->compaction_done = false;
+    while (!km->compaction_done)
+        pthread_cond_wait(&km->cond_compaction_done, &km->mutex_compaction);
+    pthread_mutex_unlock(&km->mutex_compaction);
+
+    // Delay de compactación configurado
+    usleep(km->compaction_delay * 1000);
+
+    compactar_memoria(km);
+
+    // Notificar al KS que terminó la compactación
+    t_paquete* p2 = crear_paquete(KM_COMPACTION_DONE);
+    enviar_paquete(p2, km->socket_ks);
+    eliminar_paquete(p2);
+}
+
+//Maneja la solicitud de finalizar proceso: libera todos sus segmentos, instrucciones, contexto, 
+//y elimina el proceso de la lista.
+void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete) {
+    int pid = *(int*) list_get(paquete, 1);
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    t_proceso_km* proceso = NULL;
+    int idx = -1;
+    for (int i = 0; i < list_size(km->procesos); i++) {
+        t_proceso_km* p = list_get(km->procesos, i);
+        if (p->pid == pid) { proceso = p; idx = i; break; }
+    }
+
+    if (!proceso) {
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "## PID: %d - KS_FINALIZAR_PROCESO: proceso no encontrado", pid);
+        return;
+    }
+
+    list_remove(km->procesos, idx);
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    list_destroy_and_destroy_elements(proceso->segmentos, free);
+
+    for (int i = 0; i < proceso->cantidad_instrucciones; i++)
+        free(proceso->instrucciones[i]);
+    free(proceso->instrucciones);
+
+    free(proceso->contexto);
+    free(proceso);
+
+    log_info(km->logger, "## PID: %d - Proceso finalizado y memoria liberada", pid);
+}
+
+//Notifica al KS que hay memoria disponible (después de una desconexión de MS o liberación de segmento).
+void notificar_ks_mem_dispo(t_kernel_memory* km) {
+    if (km->socket_ks < 0) return;
+    t_paquete* p = crear_paquete(KM_MEM_DISPO);
+    enviar_paquete(p, km->socket_ks);
+    eliminar_paquete(p);
+}
+//Notifica al KS que ocurrió un error crítico (desconexión de MS durante operación, o falta de espacio), 
+//para que tome acciones (ej. desalojar CPUs, finalizar procesos, etc.).
+void notificar_ks_blue_screen(t_kernel_memory* km) {
+    if (km->socket_ks < 0) return;
+    t_paquete* p = crear_paquete(KM_BSOD);
+    enviar_paquete(p, km->socket_ks);
+    eliminar_paquete(p);
+}
