@@ -405,7 +405,7 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 log_info(km->logger, "KM_WRITE_MEM recibido (cpu)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
-
+            //TODO agregar case mem alloc mem free
             default:
                 log_info(km->logger, "CPU opcode desconocido: %d", codOp);
                 break;

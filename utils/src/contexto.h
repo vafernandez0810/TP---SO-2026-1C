@@ -3,6 +3,7 @@
 
 #include <stdint.h>
 #include "paquete.h"
+#include <commons/collections/list.h>
 
 #define TAMANIO_CONTEXTO_SERIALIZADO 32
 
@@ -35,12 +36,11 @@ typedef struct {
 //crea el contexto con todos los registros en 0
 t_contexto* crear_contexto(void);
 
-t_buffer* serializar_contexto(t_contexto* contexto); //TODO agregar lista de segmentos
+t_buffer* serializar_contexto(t_contexto* contexto, t_list* segmentos); //TODO agregar lista de segmentos
 
-t_contexto* deserializar_contexto(void* stream);//TODO agregar lista de segmentos, tabla en segundo lugar
+t_contexto_ejecucion* deserializar_contexto(void* stream);//TODO agregar lista de segmentos, tabla en segundo lugar
 
-// TODO void liberar_contexto_ejecucion(t_contexto_ejecucion* contexto_ejecucion);
-
+void liberar_contexto_ejecucion(t_contexto_ejecucion* contexto_ejecucion);
 
 void liberar_buffer_contexto(t_buffer* buffer);
 
