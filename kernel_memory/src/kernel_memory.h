@@ -53,6 +53,17 @@ typedef struct {
     pthread_mutex_t mutex_ms;
 } t_memory_stick_km;
 
+typedef enum {
+    HUECO_ENCONTRADO,
+    HUECO_REQUIERE_COMPACTACION,
+    HUECO_SIN_MEMORIA
+} t_resultado;
+
+typedef struct {
+    t_resultado resultado;
+    uint32_t base;
+} t_hueco;
+
 
 //inicio y confirmacion
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
@@ -76,6 +87,8 @@ void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* p
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
 void manejar_get_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
+void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete); //crear segmento 
+void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
 //TODO: estos dos son de KS y CPU
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
@@ -97,4 +110,6 @@ void notificar_bsod(t_kernel_memory* km);
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
 char* leer_archivo(char* path);
+t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio);
+
 #endif

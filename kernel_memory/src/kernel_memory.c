@@ -25,6 +25,10 @@ char* leer_archivo(char* path)
     return contenido;
 }
 
+static bool comparar_por_base(void* a, void* b){
+    return ((t_segmento_km*)a)->base < ((t_segmento_km*)b)->base;
+}
+
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
 {
     t_kernel_memory* km = malloc(sizeof(t_kernel_memory));
@@ -627,7 +631,6 @@ void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete)
 
 }
 
-
 bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio){
     pthread_mutex_lock(&ms->mutex_ms);
 
@@ -660,7 +663,6 @@ bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direcc
     return true;
 }
 
-
 t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica){
     t_memory_stick_km* ms_buscado = NULL;
 
@@ -677,3 +679,177 @@ t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica){
     return ms_buscado;
 }
 
+
+t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio) {
+    t_hueco resultado = {HUECO_SIN_MEMORIA,0};
+    t_list* todos = list_create();
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    for (int i = 0; i < list_size(km->procesos); i++) {
+        t_proceso_km* proc = list_get(km->procesos, i);
+        for (int j = 0; j < list_size(proc->segmentos); j++) {
+            list_add(todos, list_get(proc->segmentos, j));
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    list_sort(todos, comparar_por_base);
+
+    pthread_mutex_lock(&km->mutex_memoria_total);
+    uint32_t mem_total = km->memoria_total;
+    pthread_mutex_unlock(&km->mutex_memoria_total);
+
+    bool best_fit = (strcmp(km->allocation_strategy, "BEST") == 0);
+    int32_t  mejor_base  = -1;
+    uint32_t mejor_tamanio  = best_fit ? UINT32_MAX : 0;
+
+    uint32_t total_libre = 0;
+    uint32_t fin_anterior = 0;
+    int tam_tot_seg = list_size(todos);
+
+    for (int i = 0; i <= tam_tot_seg; i++) {
+        uint32_t gap_inicio = fin_anterior;
+        uint32_t gap_fin = (i < tam_tot_seg) ? ((t_segmento_km*)list_get(todos, i))->base : mem_total;
+
+        if (gap_fin > gap_inicio){
+            uint32_t tam_gap = gap_fin - gap_inicio;
+            total_libre += tam_gap;
+
+            if (tam_gap >= tamanio) {
+                if (best_fit && tam_gap < mejor_tamanio) {
+                    mejor_tamanio = tam_gap;
+                    mejor_base    = gap_inicio;
+                } else if (!best_fit && tam_gap > mejor_tamanio) {
+                    mejor_tamanio = tam_gap;
+                    mejor_base    = gap_inicio;
+                }
+            }
+        }
+        if (i < tam_tot_seg){
+            t_segmento_km* seg = list_get(todos, i);
+            if (seg->limite > fin_anterior) {
+                fin_anterior = seg->limite;
+            }
+        }
+    }
+
+    list_destroy(todos); // solo destruye la lista, no los elementos (son punteros compartidos)
+    
+    if (mejor_base != -1) {
+        resultado.resultado = HUECO_ENCONTRADO;
+        resultado.base      = (uint32_t)mejor_base;
+    } else if (total_libre >= tamanio) {
+        resultado.resultado = HUECO_REQUIERE_COMPACTACION;
+    } else {
+        resultado.resultado = HUECO_SIN_MEMORIA;
+    }
+
+    return resultado;
+}
+
+void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    int pid = *(int*) list_get(paquete, 1);
+    int id_segmento = *(int*) list_get(paquete, 2);
+    uint32_t tamanio = *(uint32_t*) list_get(paquete,3);
+
+    if (tamanio > (uint32_t) km->segment_max_size){
+        log_error(km->logger, "PID %d - Segmento %d excede SEGMENT_MAX_SIZE (%u > %d)", pid, id_segmento, tamanio, km->segment_max_size);
+        t_paquete* error = crear_paquete(KM_ERROR);//TODO pensar otro codOp especifico
+        enviar_paquete(error, socket_cliente);
+        eliminar_paquete(error);
+        return;
+    }
+
+    pthread_mutex_lock(&km->mutex_memoria_total);
+    pthread_mutex_lock(&km->mutex_procesos);
+
+    t_hueco hueco = buscar_hueco(km, tamanio);
+
+    if(hueco.resultado == HUECO_ENCONTRADO){
+        t_proceso_km* proceso = buscar_proceso(km, pid);
+        if (proceso == NULL){
+            pthread_mutex_unlock(&km->mutex_procesos);
+            pthread_mutex_unlock(&km->mutex_memoria_total);
+            log_error(km->logger, "PID %d no encontrado al crear segmento", pid);
+            t_paquete* error = crear_paquete(KM_ERROR);//TODO pensar otro codOp especifico
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
+            return;
+        }
+
+        t_segmento_km* nuevo_seg = malloc(sizeof(t_segmento_km));
+        nuevo_seg-> id_segmento = id_segmento;
+        nuevo_seg-> base = hueco.base;
+        nuevo_seg-> limite = hueco.base + tamanio;
+        list_add(proceso->segmentos, nuevo_seg);
+    }
+    pthread_mutex_unlock(&km->mutex_procesos);
+    pthread_mutex_unlock(&km->mutex_memoria_total);
+
+    switch(hueco.resultado){
+        case HUECO_ENCONTRADO:
+            log_info(km->logger, "## PID: %d - Segmento Creado %d - Tamaño: %u", pid, id_segmento, tamanio);
+            t_paquete* ok = crear_paquete(KM_OK);
+            enviar_paquete(ok, socket_cliente);
+            eliminar_paquete(ok);
+            break;
+
+        case HUECO_REQUIERE_COMPACTACION:
+            log_info(km->logger, "PID %d - Segmento %d requiere compactación", pid, id_segmento);
+            t_paquete* compactar = crear_paquete(KM_COMPACTAR);
+            enviar_paquete(compactar, socket_cliente);
+            eliminar_paquete(compactar);
+            break;
+
+        case HUECO_SIN_MEMORIA:
+            log_error(km->logger, "PID %d - Sin memoria para segmento %d (tamanio %u)", pid, id_segmento, tamanio);
+            t_paquete* error = crear_paquete(KM_ERROR);
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
+            break;
+    }
+}
+
+void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    int pid = *(int*) list_get(paquete, 1);
+    int id_segmento_buscado = *(int*) list_get(paquete, 2);
+
+    pthread_mutex_lock(&km->mutex_procesos);
+
+    t_proceso_km* proceso = buscar_proceso(km, pid);
+
+    if(proceso == NULL){
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "PID %d no encontrado al eliminar segmento %d", pid, id_segmento_buscado);
+        t_paquete* paquete_error = crear_paquete(KM_ERROR);//TODO pensar codOp especifico
+        enviar_paquete(paquete_error, socket_cliente);
+        eliminar_paquete(paquete_error);
+        return;
+    }
+
+    bool encontrado = false;
+
+    for(int i =0; i < list_size(proceso->segmentos); i++){
+        t_segmento_km* seg = list_get(proceso->segmentos, i);
+        if(seg->id_segmento == id_segmento_buscado){
+            list_remove_and_destroy_element(proceso->segmentos, i, free);
+            encontrado = true;
+            break;
+        }
+    }
+
+    pthread_mutex_unlock(&km->mutex_procesos);
+    if (!encontrado){
+        log_error(km->logger, "PID %d - Segmento %d no encontrado para eliminar", pid, id_segmento_buscado);
+        t_paquete* paquete_error = crear_paquete(KM_ERROR); //TODO pensar codOp especifico
+        enviar_paquete(paquete_error, socket_cliente);
+        eliminar_paquete(paquete_error);
+        return;
+    }
+
+    log_info(km->logger, "## PID: %d - Segmento %d eliminado", pid, id_segmento_buscado);
+
+    t_paquete* paquete_ok = crear_paquete(KM_OK);
+    enviar_paquete(paquete_ok, socket_cliente);
+    eliminar_paquete(paquete_ok);
+}

@@ -64,6 +64,7 @@ typedef enum
     KM_MEM_DISPO,
     KM_BSOD,
     KM_ERROR,
+    KM_COMPACTAR,   
 
     //MS
     MS_READ,
