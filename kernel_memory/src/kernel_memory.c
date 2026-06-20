@@ -200,8 +200,10 @@ void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paqu
 
     if (contenido == NULL){
         log_error(km->logger, "No se pudo abrir el archivo: %s", path);
-        //considerar enviar un codOp por este error. Ej KM_ERROR
-        return; 
+        t_paquete* error = crear_paquete(KM_ERROR);
+        enviar_paquete(error, socket_cliente);
+        eliminar_paquete(error);
+        return;
     }
 
     char** instrucciones = string_split(contenido, "\n");
