@@ -432,6 +432,8 @@ void atender_cpu(t_atender_cliente_args* args)
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
+
+                break;
             }
 
             case STDIN:
@@ -935,7 +937,7 @@ void crear_mutex(char* nombre_mutex, t_kernel_scheduler* ks)
     list_add(lista_mutexes, nuevo_mutex);
     pthread_mutex_unlock(&mutex_lista_mutexes);
 
-    log_info(ks->logger, "Mutex '%s' creado exitosamente.", nombre_mutex);
+    log_info(ks->logger, "## '%s' creado exitosamente.", nombre_mutex);
 }
 
 // Tomar un mutex
@@ -947,7 +949,7 @@ void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler*
     // CASO A: LIBRE
     if (mutex->pid_duenio == -1) {
         mutex->pid_duenio = pcb_solicitante->pid;
-        log_info(ks->logger, "PID %d tomó el Mutex '%s'", pcb_solicitante->pid, nombre_mutex);
+        log_info(ks->logger, "## (%d) Toma el Mutex '%s'", pcb_solicitante->pid, nombre_mutex);
         
         // Vuelve a READY
         pthread_mutex_lock(&mutex_cola_ready);
@@ -957,17 +959,20 @@ void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler*
         pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
         pthread_mutex_unlock(&mutex_cola_ready);
         
+        log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_solicitante->pid);
+
         sem_post(&sem_procesos_en_ready);
     } 
     // CASO B: OCUPADO (BLOQUEO)
     else {
-        log_info(ks->logger, "PID %d bloqueado esperando Mutex '%s' (Dueño: %d)", 
+        log_info(ks->logger, "## (%d) Bloqueado esperando Mutex '%s' (Dueño: %d)", 
                  pcb_solicitante->pid, nombre_mutex, mutex->pid_duenio);
         
         pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
         pcb_solicitante->estado = ESTADO_BLOCK; // Respeto tu nombre ESTADO_BLOCK
         pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
 
+        log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_solicitante->pid);
         // 1. Encolamos ordenado (Camaleón: FIFO si prioridades son iguales)
         // (Nota: Si vas a tener varias CPUs corriendo a la vez, acordate a futuro de sumarle 
         // un candado a la cola_bloqueados de este mutex para el list_add_sorted)
@@ -988,13 +993,12 @@ void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler*
             
             // Si el solicitante tiene MAYOR prioridad (número menor) que el dueño...
             if (prio_solicitante < pcb_duenio->prioridad_actual) {
-                
-                log_info(ks->logger, "Inversión: PID dueño %d hereda prioridad %d del PID solicitante %d", 
-                         pcb_duenio->pid, prio_solicitante, pcb_solicitante->pid);
-                
+                        
                 // Prestamos la prioridad
                 pcb_duenio->prioridad_actual = prio_solicitante;
                 
+                 log_info(ks->logger, "## (%d) Cambio de prioridad: %d - %d", 
+                         pcb_duenio->pid, pcb_duenio->prioridad_original, pcb_solicitante->prioridad_actual);
                 // (Recordatorio: Si el dueño estaba en READY, en Colas Multinivel deberías reubicarlo de cola acá)
             }
             
@@ -1010,12 +1014,12 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
     t_mutex_tp* mutex = buscar_mutex_por_nombre(nombre_mutex);
     if (mutex == NULL || mutex->pid_duenio != pcb_liberador->pid) return;
 
-    log_info(ks->logger, "PID %d liberó el Mutex '%s'", pcb_liberador->pid, nombre_mutex);
+    log_info(ks->logger, "## (%d) liberó el Mutex '%s'", pcb_liberador->pid, nombre_mutex);
 
     // 1. RESTAURACIÓN SIEMPRE (Lectura y posible escritura del liberador)
     pthread_mutex_lock(&(pcb_liberador->mutex_pcb));
     if (pcb_liberador->prioridad_actual != pcb_liberador->prioridad_original) {
-        log_info(ks->logger, "Restaurando prioridad del PID %d a su original: %d", 
+        log_info(ks->logger, "## (%d) Restaurando a su prioridad original: %d", 
                  pcb_liberador->pid, pcb_liberador->prioridad_original);
         pcb_liberador->prioridad_actual = pcb_liberador->prioridad_original;
     }
@@ -1054,8 +1058,8 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
         pcb_nuevo_duenio->prioridad_actual = mejor_prioridad_esperando;
         pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
         
-        log_info(ks->logger, "Nuevo dueño PID %d entra con prioridad %d", 
-                 pcb_nuevo_duenio->pid, mejor_prioridad_esperando);
+        log_info(ks->logger, "## (%d) Toma el Mutex '%s'", 
+                 pcb_nuevo_duenio->pid, nombre_mutex);
 
         // 4. EL NUEVO DUEÑO VUELVE A READY (Actualizamos su estado)
         pthread_mutex_lock(&(pcb_nuevo_duenio->mutex_pcb));
@@ -1114,7 +1118,9 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
         return;
     }
 
-    log_info(ks->logger, "PID %d bloqueado por I/O en '%s'", pcb_solicitante->pid, tipo_interfaz);
+    log_info(ks->logger, "## (%d) - Solicitó syscall: %s", pcb_solicitante->pid, tipo_interfaz);
+
+    log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado BLOCK", pcb_solicitante->pid);
 
     // 1. Bloqueamos al proceso de forma segura y cambiamos estado
     pthread_mutex_lock(&(pcb_solicitante->mutex_pcb));
@@ -1138,7 +1144,6 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
         enviar_paquete(parametros, io->socket_conexion);
         eliminar_paquete(parametros); // Se elimina inmediatamente
         
-        log_info(ks->logger, "Enviando operación de PID %d a la I/O '%s'", pcb_solicitante->pid, tipo_interfaz);
     } 
     // CASO B: La I/O está ocupada, el paquete se guarda en el PCB
     else {
@@ -1146,7 +1151,7 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
         pcb_solicitante->paquete_io = parametros; // Guardamos el puntero al paquete
         pthread_mutex_unlock(&(pcb_solicitante->mutex_pcb));
         
-        log_info(ks->logger, "Operación de PID %d encolada en espera de la I/O '%s'", pcb_solicitante->pid, tipo_interfaz);
+        //log_info(ks->logger, " de PID %d encolada en espera de la I/O '%s'", pcb_solicitante->pid, tipo_interfaz);
     }
     
     pthread_mutex_unlock(&(io->mutex_interfaz));
@@ -1162,7 +1167,7 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
         // 1. Sacamos al que acaba de terminar (el primero de la fila)
         t_pcb* pcb_terminado = list_remove(io->cola_bloqueados, 0);
         
-        log_info(ks->logger, "I/O '%s' finalizó trabajo del PID %d", io->tipo, pcb_terminado->pid);
+        log_info(ks->logger, "## (%d) Finalizó IO y pasa a READY", pcb_terminado->pid);
 
         // 2. Lo devolvemos a READY
         pthread_mutex_lock(&(pcb_terminado->mutex_pcb));
@@ -1194,7 +1199,7 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
                 log_error(ks->logger, "Error grave: El PID %d estaba en cola de I/O pero no tenía paquete guardado", pcb_siguiente->pid);
             }
             
-            log_info(ks->logger, "I/O '%s' comienza trabajo pendiente del PID %d", io->tipo, pcb_siguiente->pid);
+            //log_info(ks->logger, "I/O '%s' comienza trabajo pendiente del PID %d", io->tipo, pcb_siguiente->pid);
         } else {
             // Si no hay nadie más, la I/O queda libre para el próximo que llegue
             io->ocupado = false;
