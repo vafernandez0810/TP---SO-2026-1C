@@ -25,9 +25,7 @@ char* leer_archivo(char* path)
     return contenido;
 }
 
-static bool comparar_por_base(void* a, void* b){
-    return ((t_segmento_km*)a)->base < ((t_segmento_km*)b)->base;
-}
+
 
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
 {
@@ -466,7 +464,7 @@ void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
     log_info(km->logger, "## PID: %d - Contexto de ejecucion: PC: %d - AX: %d - BX: %d - CX: %d - DX: %d - EAX: %d - EBX: %d - ECX: %d - EDX: %d - SI: %d - DI: %d",
              pid, contexto->pc, contexto->ax, contexto->bx, contexto->cx, contexto->dx, contexto->eax, contexto->ebx, contexto->ecx, contexto->edx, contexto->si, contexto->di);
     
-    t_buffer* buffer = serializar_contexto(contexto);
+    t_buffer* buffer = serializar_contexto(contexto);//TODO agregar tabla de seg
     t_paquete* respuesta = crear_paquete(KM_RESPONSE_CONTEXTO);
     agregar_a_paquete(respuesta, buffer->stream, buffer->size);
     enviar_paquete(respuesta, socket_cliente);
@@ -492,6 +490,9 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 
     free(proceso->contexto); //libera el contexto anterior para evitar memory leak
     proceso->contexto = deserializar_contexto(streamDatos); //nuevo contexto q hace un nuevo malloc
+    //TODO agregar la deserializacion de tabla de segmentos, posiblemnete usar un struct con
+    //contexto y tabla en el segundo lugar
+    
     log_info(km->logger, "## PID: %d - Contexto de ejecucion: PC: %d - AX: %d - BX: %d - CX: %d - DX: %d - EAX: %d - EBX: %d - ECX: %d - EDX: %d - SI: %d - DI: %d",
             pid, proceso->contexto->pc, proceso->contexto->ax, proceso->contexto->bx, proceso->contexto->cx, proceso->contexto->dx, proceso->contexto->eax, proceso->contexto->ebx, proceso->contexto->ecx, proceso->contexto->edx, proceso->contexto->si, proceso->contexto->di);
     
@@ -679,6 +680,9 @@ t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica){
     return ms_buscado;
 }
 
+static bool comparar_por_base(void* a, void* b){
+    return ((t_segmento_km*)a)->base < ((t_segmento_km*)b)->base;
+}
 
 t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio) {
     t_hueco resultado = {HUECO_SIN_MEMORIA,0};
