@@ -46,6 +46,8 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
     km->memoria_total = 0;
     pthread_mutex_init(&km->mutex_procesos, NULL);
     pthread_mutex_init(&km->mutex_memory_sticks, NULL);
+    pthread_mutex_init(&km->mutex_memoria_total, NULL);
+
 
     /*
         t_proceso_km* proceso = malloc(sizeof(t_proceso_km));
@@ -153,6 +155,7 @@ Cierra el socket y retorna cuando el cliente se desconecta
 */
 void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
 {
+    km->socket_ks = socket_cliente;
     log_info(km->logger, "## Kernel Scheduler Conectado - FD del socket: %d", socket_cliente);
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
@@ -164,15 +167,11 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
-            case KS_REQUEST:
-                log_info(km->logger, "KS_REQUEST recibido");
-                break;
-
             case KS_CREAR_PROCESO:
                 log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
-
+            //creo q hay q darlo de baja
             case KM_FREE_SPACE_QUERY:
                 log_info(km->logger, "KM_FREE_SPACE_QUERY recibido");
                 manejar_free_space_query(km, socket_cliente, paquete);
@@ -186,14 +185,16 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
     }
 }
 
+/* Creo que el Ks nunca pide cuanto hay de mem, el KM le notifica a el
 void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    /* mock: retorna un valor fijo de espacio libre */
+    //mock: retorna un valor fijo de espacio libre 
     uint32_t espacio_libre = 999999;
     t_paquete *resp = crear_paquete(KM_RESPONSE_FREE_SPACE);
     agregar_a_paquete(resp, &espacio_libre, sizeof(uint32_t));
     enviar_paquete(resp, socket_cliente);
     eliminar_paquete(resp);
 }
+*/
 
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     int pid = *(int*) list_get(paquete,1);
@@ -271,10 +272,11 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
 void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     t_list* paquete = recibir_paquete(socket_cliente);
     if (paquete == NULL) {
-        log_error(km->logger, "CPU se desconectó");
+        log_error(km->logger, "MS se desconectó antes de registrar");
         close(socket_cliente);
         return;
     }
+
     int codOp = *(int*)list_get(paquete, 0);
     if (codOp != MS_SIZE) {
         log_error(km->logger, "Se esperaba MS_SIZE y llegó: %d", codOp);
@@ -289,15 +291,19 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     t_memory_stick_km* ms = registrar_memory_stick(km, socket_cliente, tamanio);
 
     //TODO: implementar notificacion a KS de que hay mas memoria dispo
-    //** void* notificar_memoria_disponible(km, memoria total o nueva cantidad dispo?) **/
+    notificar_memoria_disponible(km);
 
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
             log_error(km->logger, "## Memory Stick offset=%u se desconectó", ms->offset_global);
             
-            pthread_mutex_lock(&km->mutex_memory_sticks);
+            
+            pthread_mutex_lock(&km->mutex_memoria_total);
             km->memoria_total -= ms->tamanio;
+            pthread_mutex_unlock(&km->mutex_memoria_total);
+
+            pthread_mutex_lock(&km->mutex_memory_sticks);
             for(int i=0; i < list_size(km->memory_sticks); i++){
                 if(list_get(km->memory_sticks, i) == ms){
                     list_remove(km->memory_sticks, i);
@@ -312,7 +318,7 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
             log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
 
             //TODO: implementar notificacion a KS de BSOD
-            //** void* notificar_bsod(km) **/
+            notificar_bsod(km);
 
             close(socket_cliente);
             return;
@@ -322,18 +328,44 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     }
 }
 
+void notificar_memoria_disponible(t_kernel_memory* km){
+    pthread_mutex_lock(&km-> mutex_memoria);
+    uint32_t mem_total = km -> memoria_total;
+    pthread_mutex_unlock(&km-> mutex_memoria);
+
+    if(km->socket_ks == -1) return;
+
+    t_paquete* paquete = crear_paquete(KM_MEM_DISPO);
+    agregar_a_paquete(paquete, &mem_total, sizeof(uint32_t));
+    enviar_paquete(paquete, km->socket_ks);
+    eliminar_paquete(paquete);
+}
+
+void notificar_bsod(t_kernel_memory* km){
+    int socket_ks = km ->socket_ks;
+    
+    t_paquete* paquete = crear_paquete(KM_BSOD);
+    enviar_paquete(paquete, socket_ks);
+    eliminar_paquete(paquete);
+}
+
 t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
     t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));
     nuevo_ms ->socket_ms = socket_cliente;
     nuevo_ms ->tamanio = tamanio;
+    pthread_mutex_init(&nuevo_ms -> mutex_ms, NULL);
+
+    pthread_mutex_lock(&km->mutex_memoria_total);
+    list_add(km->memory_sticks, nuevo_ms);
+    km->memoria_total += tamanio;
+    pthread_mutex_unlock(&km->mutex_memoria_total);
+
 
     pthread_mutex_lock(&km->mutex_memory_sticks);
     nuevo_ms -> offset_global = km->memoria_total;
-    list_add(km->memory_sticks, nuevo_ms);
-    km->memoria_total += tamanio;
     pthread_mutex_unlock(&km->mutex_memory_sticks);
 
-    pthread_mutex_init(&nuevo_ms -> mutex_ms, NULL);
+    
 
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);

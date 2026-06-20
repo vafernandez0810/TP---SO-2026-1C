@@ -410,13 +410,41 @@ op_code parsear_operacion(char* str)
 
 //mmu
 
-void calcularDireccion(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
+uint32_t *calcularDireccion(int direccionLogica, int tamanioMaximo, int base ){
     // debo buscar la pagina en la tabla de segmentos
-    
+   
     int numSegmento = (int)( direccionLogica / tamanioMaximo);
-    int desplazamiento = direccionLogica % tamanioMaximo;
-    int base[2];
-    int direccionFisica =  base[numSegmento] +desplazamiento; 
+    int numDesplazamineto  = direccionLogica % tamanioMaximo;
+    // me falta pedir la base con el numero de desplazamiento
+    
+    return base + numDesplazamineto;
+}
+
+uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica,uint32_t tamanio){ 
+    t_paquete* paquete = crear_paquete(KM_READ_MEM); // hay que cambiar el codigo de operacion con el codigo correspondiente
+    agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    enviar_paquete(paquete, cpu->socket_kernel_memory);
+    eliminar_paquete(paquete);
+    //esperar respuesta
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp == NULL) {
+        log_error(cpu->logger, "El valor no llego");
+    }
+    uint32_t valor = *(uint32_t*) list_get(resp, 0);
+    return valor;
+}
+
+uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre)
+{
+    if (getRegistro(cpu, nombre) != NULL) {
+        return sizeof(uint8_t);  // 1
+    }
+    if (getRegistroExtendido(cpu, nombre) != NULL) {
+        return sizeof(uint32_t); // 4
+    }
+    return 0; // nombre inválido
 }
 
 // void leerDireccionStick(t_cpu * cpu){

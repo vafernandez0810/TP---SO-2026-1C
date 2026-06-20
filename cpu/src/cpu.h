@@ -36,6 +36,12 @@ typedef struct {
 } Instruccion;
 
 typedef struct {
+    int numSegmento;
+    int numDesplazamiento;
+    
+} DireFisica;
+
+typedef struct {
     // Config y log
     t_log*    logger;
     t_config* config;
@@ -101,7 +107,9 @@ uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);
 void* hilo_scheduler (void* arg);
 void* hilo_ciclo_cpu (void* arg);
 char * parsear_operacion_to_str(op_code* opCode);
-void traductor_de_direcciones(int direccionLogica, int tamañoMaximo, t_cpu* cpu );
+uint32_t *calcularDireccion(int direccionLogica, int tamanioMaximo, int base );
+uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica, uint32_t tamanio);
+uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre);
 
 void op_noop        (t_cpu*, Instruccion*);
 void op_set         (t_cpu*, Instruccion*);

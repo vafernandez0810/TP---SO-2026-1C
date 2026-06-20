@@ -23,7 +23,7 @@ uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre)
     return NULL;
 }
 
-static int64_t leer_registro(t_cpu* cpu, char* nombre)
+uint32_t  leer_registro(t_cpu* cpu, char* nombre)
 {
     uint8_t*  r8  = getRegistro(cpu, nombre);
     if (r8)  return (uint32_t)*r8;
@@ -60,29 +60,29 @@ void op_set(t_cpu* cpu, Instruccion* inst)
 
 void op_sum(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t v1 = leer_registro(cpu, inst->val1);
-    int64_t v2 = leer_registro(cpu, inst->val2);
+    uint32_t v1 = leer_registro(cpu, inst->val1);
+    uint32_t v2 = leer_registro(cpu, inst->val2);
     escribir_registro(cpu, inst->val1, (uint32_t)(v1 + v2));
     cpu->contexto->pc++;
 }
 
 void op_sub(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t v1 = leer_registro(cpu, inst->val1);
-    int64_t v2 = leer_registro(cpu, inst->val2);
+    uint32_t v1 = leer_registro(cpu, inst->val1);
+    uint32_t v2 = leer_registro(cpu, inst->val2);
     escribir_registro(cpu, inst->val1, (uint32_t)(v1 - v2));
     cpu->contexto->pc++;
 }
 
 void op_jnz(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t val = leer_registro(cpu, inst->val1);
+    uint32_t val = leer_registro(cpu, inst->val1);
     if (val != 0)
         cpu->contexto->pc = (uint32_t)(cpu->contexto->pc + atoi(inst->val2));
     else
         cpu->contexto->pc++;
 }
-
+//==================FALTA======================
 void op_copy_memory(t_cpu* cpu, Instruccion* inst)
 {
     uint8_t *val = getRegistro(cpu, inst->val1);
@@ -90,11 +90,12 @@ void op_copy_memory(t_cpu* cpu, Instruccion* inst)
 
     cpu->contexto->pc++;
 }
+//========================================
 
 void op_stdout(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t val = leer_registro(cpu, inst->val1);
-    log_info(cpu->logger, "## PID: %d - STDOUT: %ld", cpu->pid_proceso, val);
+    uint32_t val = leer_registro(cpu, inst->val1);
+    log_info(cpu->logger, "## PID: %d - STDOUT: %d", cpu->pid_proceso, val);
     cpu->contexto->pc++;
 }
 
@@ -142,46 +143,53 @@ void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
     cpu->ejecutando = false;
 
 }
-
+//no esta terminado
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
-
-    uint32_t * regDestino =  getRegistroExtendido(cpu, inst->val1 );
+    //Lectura del prarametro
+    // uint32_t * regDestino =  leer_registro(cpu, inst->val1);
+    //Tomar la Dirección Lógica
     uint8_t  regOrigen = cpu->contexto->si;
-    *regDestino = (uint32_t)regOrigen;
-
+    
+    //Traducirla a Dirección Física
+    int tamanio;
+    int base;
+    uint32_t direFisica = calcularDireccion(regOrigen ,tamanio,base);
+    //Pedirle a kernel Memory el valor corresponidente a esa direccion y escribo el registro 
+    uint32_t valor =  pedirValorAMemory(cpu, direFisica, obtener_tamanio_registro(cpu, inst->val1));
+    escribir_registro(cpu, inst->val1, valor);
+    
+    
     cpu->contexto->pc++;
 }
 
+
+
+
 void op_mov_out(t_cpu* cpu, Instruccion* inst)
 {
-    uint32_t *regOrigen  =  getRegistroExtendido(cpu, inst->val1 );
-    uint32_t  regDestino = cpu->contexto->di;
-
+    uint32_t  regOrigen  = leer_registro(cpu, inst->val1);
+    uint32_t  direccionLogica = cpu->contexto->di;
+    
     // llamar al traductor de direcciones
-
-    // guardo el dato en DI
-    *regOrigen = regDestino;
+    int tamanioMaximo; // falta saber de donde obtengo el tamañio maximo de la memoria 
+    int base;
+    uint32_t direFisica = calcularDireccion(direccionLogica ,tamanioMaximo,base);
+    //obtengo el tamanio 
+    uint32_t tamanio = obtener_tamanio_registro( cpu, inst->val1);
+    // pido que se escriba en la memoria
+    t_paquete* paquete = crear_paquete(KM_WRITE_MEM); // hay que cambiar el codigo de operacion con el codigo correspondiente
+    agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    enviar_paquete(paquete, cpu->socket_kernel_memory);
+    eliminar_paquete(paquete);
     cpu->contexto->pc++;
-
-    // int64_t dir = leer_registro(cpu, inst->val1);
-    // if (dir < 0) dir = atoi(inst->val1);
-    // int64_t val = leer_registro(cpu, inst->val2);
-    // if (val < 0) val = atoi(inst->val2);
-
-    // t_paquete* p = crear_paquete(KM_WRITE_MEM);
-    // agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    // uint32_t d = (uint32_t)dir, v = (uint32_t)val;
-    // agregar_a_paquete(p, &d, sizeof(uint32_t));
-    // agregar_a_paquete(p, &v, sizeof(uint32_t));
-    // enviar_paquete(p, cpu->socket_kernel_memory);
-    // eliminar_paquete(p);
-
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t tam = leer_registro(cpu, inst->val1);
+    uint32_t tam = leer_registro(cpu, inst->val1);
     if (tam < 0) tam = atoi(inst->val1);
 
     t_paquete* p = crear_paquete(MEM_ALLOC);
@@ -202,7 +210,7 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
 
 void op_mem_free(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val1);
+    uint32_t dir = leer_registro(cpu, inst->val1);
     if (dir < 0) dir = atoi(inst->val1);
 
     t_paquete* p = crear_paquete(MEM_FREE);
@@ -218,7 +226,7 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
 
 void op_sleep(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t tiempo = leer_registro(cpu, inst->val1);
+    uint32_t tiempo = leer_registro(cpu, inst->val1);
     if (tiempo < 0) tiempo = atoi(inst->val1);
 
     log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
