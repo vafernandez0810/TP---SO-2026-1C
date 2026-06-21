@@ -219,7 +219,7 @@ void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paqu
     proceso->instrucciones = instrucciones;
     proceso->cantidad_instrucciones = cantidad_instrucciones;
     proceso->contexto = crear_contexto();
-    proceso->segmentos = list_create();
+    proceso->tabla_segmentos = list_create();
 
     pthread_mutex_lock(&km->mutex_procesos);
     list_add(km->procesos, proceso);
@@ -453,20 +453,26 @@ void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
     
     pthread_mutex_lock(&km->mutex_procesos);
     t_proceso_km* proceso = buscar_proceso(km, pid);
-    pthread_mutex_unlock(&km->mutex_procesos);
 
     if(proceso == NULL){
+        pthread_mutex_unlock(&km->mutex_procesos);
         log_error(km->logger, "Proceso con PID %d no encontrado", pid);
-        //considerar enviar un codOp por este error. Ej KM_ERROR
-        return;
+        t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas especifico 
+        enviar_paquete(error, socket_cliente);
+        eliminar_paquete(error);
+        return ;
     }
 
     t_contexto* contexto = proceso->contexto;
+    t_list* tabla_segmentos = proceso->tabla_segmentos;
+
 
     log_info(km->logger, "## PID: %d - Contexto de ejecucion: PC: %d - AX: %d - BX: %d - CX: %d - DX: %d - EAX: %d - EBX: %d - ECX: %d - EDX: %d - SI: %d - DI: %d",
              pid, contexto->pc, contexto->ax, contexto->bx, contexto->cx, contexto->dx, contexto->eax, contexto->ebx, contexto->ecx, contexto->edx, contexto->si, contexto->di);
     
-    t_buffer* buffer = serializar_contexto(contexto);//TODO agregar tabla de seg
+    t_buffer* buffer = serializar_contexto(contexto, tabla_segmentos);
+    pthread_mutex_unlock(&km->mutex_procesos);
+
     t_paquete* respuesta = crear_paquete(KM_RESPONSE_CONTEXTO);
     agregar_a_paquete(respuesta, buffer->stream, buffer->size);
     enviar_paquete(respuesta, socket_cliente);
@@ -486,19 +492,34 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
     if(proceso == NULL){
         pthread_mutex_unlock(&km->mutex_procesos);
         log_error(km->logger, "Proceso con PID %d no encontrado", pid);
-        //considerar enviar un codOp por este error. Ej KM_ERROR
+            t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas especifico 
+            enviar_paquete(error, socket_cliente);
+            eliminar_paquete(error);
         return;
     }
-
+    
+    t_contexto_ejecucion* contexto_ejecucion = deserializar_contexto(streamDatos); //nuevo contexto q hace un nuevo malloc
     free(proceso->contexto); //libera el contexto anterior para evitar memory leak
-    proceso->contexto = deserializar_contexto(streamDatos); //nuevo contexto q hace un nuevo malloc
-    //TODO agregar la deserializacion de tabla de segmentos, posiblemnete usar un struct con
-    //contexto y tabla en el segundo lugar
+    proceso->contexto = contexto_ejecucion->contexto;
+
+    list_destroy_and_destroy_elements(proceso->tabla_segmentos, free); //libera la tabla de segmentos anterior para evitar memory leak
+    proceso->tabla_segmentos = list_create();
     
-    log_info(km->logger, "## PID: %d - Contexto de ejecucion: PC: %d - AX: %d - BX: %d - CX: %d - DX: %d - EAX: %d - EBX: %d - ECX: %d - EDX: %d - SI: %d - DI: %d",
-            pid, proceso->contexto->pc, proceso->contexto->ax, proceso->contexto->bx, proceso->contexto->cx, proceso->contexto->dx, proceso->contexto->eax, proceso->contexto->ebx, proceso->contexto->ecx, proceso->contexto->edx, proceso->contexto->si, proceso->contexto->di);
-    
+    for (int i = 0; i < contexto_ejecucion->cantidad_segmentos; i++){
+        t_segmento_km* seg = malloc(sizeof(t_segmento_km));
+        seg->id_segmento = contexto_ejecucion->segmentos[i].id_segmento;
+        seg->base        = contexto_ejecucion->segmentos[i].base;
+        seg->limite      = contexto_ejecucion->segmentos[i].limite;
+        list_add(proceso->tabla_segmentos, seg);
+    }
     pthread_mutex_unlock(&km->mutex_procesos);
+
+    log_info(km->logger, "## PID: %d - Contexto de ejecucion: PC: %d - AX: %d - BX: %d - CX: %d - DX: %d - EAX: %d - EBX: %d - ECX: %d - EDX: %d - SI: %d - DI: %d",
+        pid, proceso->contexto->pc, proceso->contexto->ax, proceso->contexto->bx, proceso->contexto->cx, proceso->contexto->dx, proceso->contexto->eax, proceso->contexto->ebx, proceso->contexto->ecx, proceso->contexto->edx, proceso->contexto->si, proceso->contexto->di);
+    
+
+    free(contexto_ejecucion->segmentos);
+    free(contexto_ejecucion);
 
     t_paquete* respuesta = crear_paquete(KM_OK);//considerar usar un copOp de error, hablar con marcus
     enviar_paquete(respuesta, socket_cliente);
@@ -693,8 +714,8 @@ t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio) {
     pthread_mutex_lock(&km->mutex_procesos);
     for (int i = 0; i < list_size(km->procesos); i++) {
         t_proceso_km* proc = list_get(km->procesos, i);
-        for (int j = 0; j < list_size(proc->segmentos); j++) {
-            list_add(todos, list_get(proc->segmentos, j));
+        for (int j = 0; j < list_size(proc->tabla_segmentos); j++) {
+            list_add(todos, list_get(proc->tabla_segmentos, j));
         }
     }
     pthread_mutex_unlock(&km->mutex_procesos);
@@ -787,7 +808,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         nuevo_seg-> id_segmento = id_segmento;
         nuevo_seg-> base = hueco.base;
         nuevo_seg-> limite = hueco.base + tamanio;
-        list_add(proceso->segmentos, nuevo_seg);
+        list_add(proceso->tabla_segmentos, nuevo_seg);
     }
     pthread_mutex_unlock(&km->mutex_procesos);
     pthread_mutex_unlock(&km->mutex_memoria_total);
@@ -835,10 +856,10 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
 
     bool encontrado = false;
 
-    for(int i =0; i < list_size(proceso->segmentos); i++){
-        t_segmento_km* seg = list_get(proceso->segmentos, i);
+    for(int i =0; i < list_size(proceso->tabla_segmentos); i++){
+        t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
         if(seg->id_segmento == id_segmento_buscado){
-            list_remove_and_destroy_element(proceso->segmentos, i, free);
+            list_remove_and_destroy_element(proceso->tabla_segmentos, i, free);
             encontrado = true;
             break;
         }

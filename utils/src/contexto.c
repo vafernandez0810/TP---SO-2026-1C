@@ -11,7 +11,7 @@ t_contexto* crear_contexto() {
     return contexto;
 }
 
-t_buffer* serializar_contexto(t_contexto* contexto){
+t_buffer* serializar_contexto(t_contexto* contexto, t_list* segmentos){
     t_buffer* buffer = malloc(sizeof(t_buffer));
     int cantidad_segmentos = list_size(segmentos);
     uint32_t tamanio_segmentos = cantidad_segmentos * (sizeof(int) + sizeof(uint32_t) + sizeof(uint32_t)); //id_segmento + base + limite
@@ -47,7 +47,7 @@ t_buffer* serializar_contexto(t_contexto* contexto){
     memcpy(buffer -> stream + offset, &cantidad_segmentos, sizeof(int));
     offset += sizeof(int);
 
-    for(int = 0; i < cantidad_segmentos; i++){
+    for(int i = 0; i < cantidad_segmentos; i++){
         t_segmento_serializable* seg = list_get(segmentos, i);
         memcpy(buffer -> stream + offset, &seg->id_segmento, sizeof(int));
         offset += sizeof(int);
@@ -66,7 +66,7 @@ void liberar_buffer_contexto(t_buffer* buffer){
     free(buffer);
 }
 
-t_contexto_ejecucion* deserializar_contexto(void* stream);{
+t_contexto_ejecucion* deserializar_contexto(void* stream){
     t_contexto_ejecucion* contexto_ejec = malloc(sizeof(t_contexto_ejecucion));
     t_contexto* contexto = malloc(sizeof(t_contexto));
     //implementar carga de contexto con los campos del buffer

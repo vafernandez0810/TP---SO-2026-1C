@@ -36,9 +36,9 @@ typedef struct {
 //crea el contexto con todos los registros en 0
 t_contexto* crear_contexto(void);
 
-t_buffer* serializar_contexto(t_contexto* contexto, t_list* segmentos); //TODO agregar lista de segmentos
+t_buffer* serializar_contexto(t_contexto* contexto, t_list* segmentos);
 
-t_contexto_ejecucion* deserializar_contexto(void* stream);//TODO agregar lista de segmentos, tabla en segundo lugar
+t_contexto_ejecucion* deserializar_contexto(void* stream);
 
 void liberar_contexto_ejecucion(t_contexto_ejecucion* contexto_ejecucion);
 

@@ -37,7 +37,7 @@ typedef struct {
     char** instrucciones;
     int cantidad_instrucciones;
     t_contexto* contexto;
-    t_list* segmentos;
+    t_list* tabla_segmentos;
 } t_proceso_km;
 
 typedef struct {
@@ -57,10 +57,10 @@ typedef enum {
     HUECO_ENCONTRADO,
     HUECO_REQUIERE_COMPACTACION,
     HUECO_SIN_MEMORIA
-} t_resultado;
+} t_resultado_hueco;
 
 typedef struct {
-    t_resultado resultado;
+    t_resultado_hueco resultado;
     uint32_t base;
 } t_hueco;
 
