@@ -1101,7 +1101,7 @@ void crear_mutex(char* nombre_mutex, t_kernel_scheduler* ks)
 void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler* ks) 
 {
     t_mutex_tp* mutex = buscar_mutex_por_nombre(nombre_mutex);
-    if (mutex == NULL) return; // Podés mandar a EXIT acá si te lo pide el TP
+    if (mutex == NULL) return; 
 
     // CASO A: LIBRE
     if (mutex->pid_duenio == -1) {
@@ -1109,16 +1109,14 @@ void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler*
         log_info(ks->logger, "## (%d) Toma el Mutex '%s'", pcb_solicitante->pid, nombre_mutex);
         
         // Vuelve a READY
-        pthread_mutex_lock(&mutex_cola_ready);
         pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
-        pcb_solicitante->estado = ESTADO_READY; // Asumo que usas ESTADO_READY, ajustá si es distinto
-        list_add(cola_ready, pcb_solicitante);
+        pcb_solicitante->estado = ESTADO_READY; 
         pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
-        pthread_mutex_unlock(&mutex_cola_ready);
         
         log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_solicitante->pid);
 
-        sem_post(&sem_procesos_en_ready);
+        // ¡Usamos la función universal para Colas Multinivel!
+        agregar_a_ready(pcb_solicitante, ks);
     } 
     // CASO B: OCUPADO (BLOQUEO)
     else {
@@ -1126,13 +1124,12 @@ void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler*
                  pcb_solicitante->pid, nombre_mutex, mutex->pid_duenio);
         
         pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
-        pcb_solicitante->estado = ESTADO_BLOCK; // Respeto tu nombre ESTADO_BLOCK
+        pcb_solicitante->estado = ESTADO_BLOCK; 
         pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
 
-        log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_solicitante->pid);
-        // 1. Encolamos ordenado (Camaleón: FIFO si prioridades son iguales)
-        // (Nota: Si vas a tener varias CPUs corriendo a la vez, acordate a futuro de sumarle 
-        // un candado a la cola_bloqueados de este mutex para el list_add_sorted)
+        log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado BLOCK", pcb_solicitante->pid);
+        
+        // 1. Encolamos ordenado en el Mutex
         list_add_sorted(mutex->cola_bloqueados, pcb_solicitante, comparador_prioridades_pcb);
 
         // 2. Evaluamos Inversión de Prioridad
@@ -1140,27 +1137,95 @@ void tomar_mutex(char* nombre_mutex, t_pcb* pcb_solicitante, t_kernel_scheduler*
         
         if (pcb_duenio != NULL) {
             
-            // A. Extraemos la prioridad del solicitante de forma segura a una variable local
+            // A. Extraemos la prioridad del solicitante de forma segura
             pthread_mutex_lock(&pcb_solicitante->mutex_pcb);
             int prio_solicitante = pcb_solicitante->prioridad_actual;
             pthread_mutex_unlock(&pcb_solicitante->mutex_pcb);
 
-            // B. Bloqueamos al dueño para evaluar y actualizar sin que nadie nos interrumpa
+            // B. Leemos la prioridad del dueño
             pthread_mutex_lock(&pcb_duenio->mutex_pcb);
+            int prio_duenio = pcb_duenio->prioridad_actual;
+            pthread_mutex_unlock(&pcb_duenio->mutex_pcb);
             
             // Si el solicitante tiene MAYOR prioridad (número menor) que el dueño...
-            if (prio_solicitante < pcb_duenio->prioridad_actual) {
-                        
-                // Prestamos la prioridad
-                pcb_duenio->prioridad_actual = prio_solicitante;
-                
-                 log_info(ks->logger, "## (%d) Cambio de prioridad: %d - %d", 
-                         pcb_duenio->pid, pcb_duenio->prioridad_original, pcb_solicitante->prioridad_actual);
-                // (Recordatorio: Si el dueño estaba en READY, en Colas Multinivel deberías reubicarlo de cola acá)
+            if (prio_solicitante < prio_duenio) {
+                // Inyectamos la lógica que cambia la prioridad, reubica y lanza el desalojo
+                aplicar_herencia_prioridad(pcb_duenio, prio_solicitante, ks);
             }
+        }
+    }
+}
+
+void aplicar_herencia_prioridad(t_pcb* pcb_dueno, int nueva_prioridad, t_kernel_scheduler* ks) 
+{
+    // 1. Guardamos el estado y prioridad vieja de forma segura
+    pthread_mutex_lock(&(pcb_dueno->mutex_pcb));
+    int vieja_prioridad = pcb_dueno->prioridad_actual;
+    int estado_actual = pcb_dueno->estado;
+    
+    // Aplicamos la nueva prioridad
+    pcb_dueno->prioridad_actual = nueva_prioridad;
+    pthread_mutex_unlock(&(pcb_dueno->mutex_pcb));
+
+    // Si ya tenía la misma prioridad o mejor, no hacemos nada
+    if (vieja_prioridad <= nueva_prioridad) return;
+
+    log_info(ks->logger, "Herencia de Prioridad: PID %d eleva su prioridad de %d a %d", 
+             pcb_dueno->pid, vieja_prioridad, nueva_prioridad);
+
+    // 2. Si el proceso está en READY, hay que reubicarlo físicamente y chequear desalojos
+    if (estado_actual == ESTADO_READY) {
+        
+        bool movido_de_cmn = false;
+
+        // A) Lo buscamos en su cola vieja de CMN y lo pasamos a la nueva
+        pthread_mutex_lock(&mutex_colas_multinivel);
+        if (!list_is_empty(colas_multinivel[vieja_prioridad])) {
+            for (int i = 0; i < list_size(colas_multinivel[vieja_prioridad]); i++) {
+                t_pcb* p = list_get(colas_multinivel[vieja_prioridad], i);
+                
+                if (p->pid == pcb_dueno->pid) {
+                    list_remove(colas_multinivel[vieja_prioridad], i);
+                    list_add(colas_multinivel[nueva_prioridad], pcb_dueno);
+                    movido_de_cmn = true;
+                    break;
+                }
+            }
+        }
+        pthread_mutex_unlock(&mutex_colas_multinivel);
+
+        // B) Evaluamos desalojo solo si CMN y Preemption están activos
+        if (strcmp(ks->algoritmo_planificador, "CMN") == 0 && ks->queue_preemption) {
             
-            // C. Liberamos al dueño
-            pthread_mutex_unlock(&pcb_duenio->mutex_pcb);
+            pthread_mutex_lock(&mutex_lista_cpu);
+            
+            for (int i = 0; i < list_size(lista_cpu); i++) {
+                t_cpu* cpu_aux = list_get(lista_cpu, i);
+                
+                if (cpu_aux->pcb_actual != NULL) {
+                    
+                    pthread_mutex_lock(&(cpu_aux->pcb_actual->mutex_pcb));
+                    int prio_corriendo = cpu_aux->pcb_actual->prioridad_actual;
+                    pthread_mutex_unlock(&(cpu_aux->pcb_actual->mutex_pcb));
+
+                    // Si el proceso ascendido AHORA tiene mejor prioridad que el que corre
+                    if (nueva_prioridad < prio_corriendo) {
+                        
+                        // Usamos exactamente el log oficial de la cátedra
+                        log_info(ks->logger, "## (%d) Prioridad: %d - Desalojado por cola más prioritaria por el proceso %d con prioridad %d", 
+                                 cpu_aux->pcb_actual->pid, prio_corriendo, pcb_dueno->pid, nueva_prioridad);
+                        
+                        // Mandamos el misil (interrupción) a esta CPU
+                        t_paquete* p = crear_paquete(INTERRUPCION);
+                        agregar_a_paquete(p, &cpu_aux->pcb_actual->pid, sizeof(int));
+                        enviar_paquete(p, cpu_aux->socket);
+                        eliminar_paquete(p);
+                        
+                        break; // Ya mandamos el desalojo, cortamos el loop
+                    }
+                }
+            }
+            pthread_mutex_unlock(&mutex_lista_cpu);
         }
     }
 }
@@ -1185,13 +1250,11 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
     // 2. DESBLOQUEO DEL SIGUIENTE
     if (!list_is_empty(mutex->cola_bloqueados)) {
         
-        // Sale el índice 0 (El de mayor prioridad, o el más viejo si todos son iguales)
+        // Sale el índice 0 (El de mayor prioridad)
         t_pcb* pcb_nuevo_duenio = list_remove(mutex->cola_bloqueados, 0);
         mutex->pid_duenio = pcb_nuevo_duenio->pid;
         
         // 3. CÁLCULO DE HERENCIA PARA EL NUEVO DUEÑO (El truco del máximo)
-        
-        // Leemos la prioridad original del nuevo dueño de forma segura
         pthread_mutex_lock(&(pcb_nuevo_duenio->mutex_pcb));
         int mejor_prioridad_esperando = pcb_nuevo_duenio->prioridad_original;
         pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
@@ -1200,7 +1263,6 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
         for (int i = 0; i < list_size(mutex->cola_bloqueados); i++) {
             t_pcb* esperando = list_get(mutex->cola_bloqueados, i);
             
-            // Leemos la prioridad del proceso en espera de forma segura
             pthread_mutex_lock(&(esperando->mutex_pcb));
             int prio_esperando = esperando->prioridad_actual;
             pthread_mutex_unlock(&(esperando->mutex_pcb));
@@ -1215,19 +1277,15 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
         pcb_nuevo_duenio->prioridad_actual = mejor_prioridad_esperando;
         pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
         
-        log_info(ks->logger, "## (%d) Toma el Mutex '%s'", 
-                 pcb_nuevo_duenio->pid, nombre_mutex);
+        log_info(ks->logger, "## (%d) Toma el Mutex '%s'", pcb_nuevo_duenio->pid, nombre_mutex);
 
-        // 4. EL NUEVO DUEÑO VUELVE A READY (Actualizamos su estado)
+        // 4. EL NUEVO DUEÑO VUELVE A READY
         pthread_mutex_lock(&(pcb_nuevo_duenio->mutex_pcb));
         pcb_nuevo_duenio->estado = ESTADO_READY;
         pthread_mutex_unlock(&(pcb_nuevo_duenio->mutex_pcb));
 
-        pthread_mutex_lock(&mutex_cola_ready);
-        list_add(cola_ready, pcb_nuevo_duenio);
-        pthread_mutex_unlock(&mutex_cola_ready);
-        
-        sem_post(&sem_procesos_en_ready);
+        // ¡Usamos la función universal para Colas Multinivel!
+        agregar_a_ready(pcb_nuevo_duenio, ks);
         
     } else {
         // No había nadie en la sala de espera
@@ -1239,12 +1297,10 @@ void liberar_mutex(char* nombre_mutex, t_pcb* pcb_liberador, t_kernel_scheduler*
     pcb_liberador->estado = ESTADO_READY;
     pthread_mutex_unlock(&(pcb_liberador->mutex_pcb));
 
-    pthread_mutex_lock(&mutex_cola_ready);
-    list_add(cola_ready, pcb_liberador);
-    pthread_mutex_unlock(&mutex_cola_ready);
-    
-    sem_post(&sem_procesos_en_ready);
+    // ¡Usamos la función universal para Colas Multinivel!
+    agregar_a_ready(pcb_liberador, ks);
 }
+
 
 // Buscar IO por tipo
 t_interfaz_io* buscar_interfaz_por_tipo(char* tipo) 

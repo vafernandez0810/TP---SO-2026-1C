@@ -158,6 +158,7 @@ void inicializar_listas_cmn(t_kernel_scheduler* ks);
 t_pcb* obtener_siguiente_pcb_cmn(t_kernel_scheduler* ks, char** algoritmo_salida);
 void agregar_a_ready(t_pcb* pcb_nuevo, t_kernel_scheduler* ks);
 void enrutar_procesos_hacia_cmn(t_kernel_scheduler* ks);
+void aplicar_herencia_prioridad(t_pcb* pcb_dueno, int nueva_prioridad, t_kernel_scheduler* ks);
 
 
 

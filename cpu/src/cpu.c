@@ -252,10 +252,9 @@ void* hilo_ciclo_cpu(void* arg)
 
         log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
         
-
         pthread_mutex_lock(&cpu->mutex_interrupcion);
         cpu->interrupcion_pendiente = false;
-        cpu->pid_interrumpido       = -1;
+        cpu->pid_interrumpido = -1;
         pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
         if (cpu->contexto != NULL) {
@@ -270,12 +269,12 @@ void* hilo_ciclo_cpu(void* arg)
 void atender_interrupciones(t_cpu* cpu){
     pthread_mutex_lock(&cpu->mutex_interrupcion);
     bool hay_int = cpu->interrupcion_pendiente;
-    int pid_a_interrumpir = cpu->pid_interrumpido;
+    int pid_interrupcion = cpu->pid_interrumpido;
     pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
-    if (hay_int && pid_a_interrumpir == cpu->pid_proceso) {
-        
-        log_info(cpu->logger, "## Interrupción recibida para PID %d", cpu->pid_proceso);
+
+    if (hay_int && pid_interrupcion == cpu->pid_proceso) {
+        log_info(cpu->logger, "## Interrupción recibida");
 
         enviar_contexto_a_km(cpu);
 
@@ -287,15 +286,15 @@ void atender_interrupciones(t_cpu* cpu){
         cpu->ejecutando = false;
         notificar_desalojo(cpu, CPU_LIBRE);
 
-    } 
-    else if (hay_int && pid_a_interrumpir != cpu->pid_proceso) {
-        
+    }else if(hay_int && pid_interrupcion != cpu->pid_proceso){
         pthread_mutex_lock(&cpu->mutex_interrupcion);
         cpu->interrupcion_pendiente = false;
         cpu->pid_interrumpido       = -1;
-        pthread_mutex_unlock(&cpu->mutex_interrupcion);
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);   
     }
+
 }
+
 
 Instruccion fetch(t_cpu* cpu)
 {
@@ -323,7 +322,7 @@ Instruccion fetch(t_cpu* cpu)
           
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
-        // log_info(cpu->logger, "## test - %s",linea);
+         log_info(cpu->logger, "## test - %s",linea);
 
         inst.op   = parsear_operacion(tokens[0]);
 
@@ -411,7 +410,7 @@ op_code parsear_operacion(char* str)
 
 //mmu
 
-void traductor_de_direcciones(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
+void calcularDireccion(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
     // debo buscar la pagina en la tabla de segmentos
     
     int numSegmento = (int)( direccionLogica / tamanioMaximo);
@@ -419,3 +418,22 @@ void traductor_de_direcciones(int direccionLogica, int tamanioMaximo, t_cpu* cpu
     int base[2];
     int direccionFisica =  base[numSegmento] +desplazamiento; 
 }
+
+// void leerDireccionStick(t_cpu * cpu){
+    
+    
+//     t_paquete* p = crear_paquete(MS_READ);
+//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+//     agregar_a_paquete(p, buf->stream, buf->size);
+//     eliminar_paquete(p);
+
+// }
+// void escribirDireccionStick(t_cpu * cpu){
+    
+    
+//     t_paquete* p = crear_paquete(MS_READ);
+//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+//     agregar_a_paquete(p, buf->stream, buf->size);
+//     eliminar_paquete(p);
+
+// }

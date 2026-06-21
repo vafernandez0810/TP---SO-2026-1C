@@ -1,0 +1,1196 @@
+desc: (none)
+cmd: ./bin/cpu cpu.config 0
+time_unit: i
+#-----------
+snapshot=0
+#-----------
+time=0
+mem_heap_B=0
+mem_heap_extra_B=0
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=1
+#-----------
+time=205329
+mem_heap_B=272
+mem_heap_extra_B=8
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=2
+#-----------
+time=218106
+mem_heap_B=5263
+mem_heap_extra_B=129
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=3
+#-----------
+time=232767
+mem_heap_B=5563
+mem_heap_extra_B=373
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=4
+#-----------
+time=243804
+mem_heap_B=5757
+mem_heap_extra_B=571
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=5
+#-----------
+time=260254
+mem_heap_B=946
+mem_heap_extra_B=430
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=6
+#-----------
+time=272190
+mem_heap_B=1456
+mem_heap_extra_B=496
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=7
+#-----------
+time=290561
+mem_heap_B=1632
+mem_heap_extra_B=584
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=8
+#-----------
+time=309085
+mem_heap_B=6621
+mem_heap_extra_B=571
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=9
+#-----------
+time=318782
+mem_heap_B=6675
+mem_heap_extra_B=589
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=10
+#-----------
+time=332613
+mem_heap_B=6785
+mem_heap_extra_B=655
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=11
+#-----------
+time=341137
+mem_heap_B=6638
+mem_heap_extra_B=586
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=12
+#-----------
+time=358721
+mem_heap_B=6647
+mem_heap_extra_B=577
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=13
+#-----------
+time=369870
+mem_heap_B=6727
+mem_heap_extra_B=585
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=14
+#-----------
+time=383422
+mem_heap_B=6798
+mem_heap_extra_B=602
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=15
+#-----------
+time=398971
+mem_heap_B=6723
+mem_heap_extra_B=629
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=16
+#-----------
+time=409267
+mem_heap_B=7140
+mem_heap_extra_B=564
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=17
+#-----------
+time=425139
+mem_heap_B=7252
+mem_heap_extra_B=644
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=18
+#-----------
+time=436922
+mem_heap_B=7357
+mem_heap_extra_B=691
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=19
+#-----------
+time=447305
+mem_heap_B=7572
+mem_heap_extra_B=716
+mem_stacks_B=0
+heap_tree=peak
+n9: 7572 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n1: 335 0x4862915: string_append (string.c:47)
+  n1: 335 0x4863721: _string_append_with_format_list (string.c:312)
+   n2: 335 0x4862B04: string_from_vformat (string.c:74)
+    n3: 282 0x4862A9A: string_from_format (string.c:67)
+     n2: 145 0x48627DF: _log_write_in_level (log.c:162)
+      n1: 145 0x4862456: log_info (log.c:102)
+       n0: 145 in 6 places, all below massif's threshold (1.00%)
+      n0: 0 in 2 places, all below massif's threshold (1.00%)
+     n2: 137 0x4862777: _log_write_in_level (log.c:149)
+      n1: 137 0x4862456: log_info (log.c:102)
+       n0: 137 in 6 places, all below massif's threshold (1.00%)
+      n0: 0 in 2 places, all below massif's threshold (1.00%)
+     n0: 0 in 1 place, below massif's threshold (1.00%)
+    n0: 53 in 1 place, below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n0: 247 in 21 places, all below massif's threshold (1.00%)
+ n2: 166 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 58 in 4 places, all below massif's threshold (1.00%)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+#-----------
+snapshot=20
+#-----------
+time=462755
+mem_heap_B=7303
+mem_heap_extra_B=633
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=21
+#-----------
+time=481548
+mem_heap_B=7382
+mem_heap_extra_B=722
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=22
+#-----------
+time=503479
+mem_heap_B=7383
+mem_heap_extra_B=785
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=23
+#-----------
+time=521215
+mem_heap_B=7488
+mem_heap_extra_B=736
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=24
+#-----------
+time=537039
+mem_heap_B=7382
+mem_heap_extra_B=722
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=25
+#-----------
+time=558970
+mem_heap_B=7383
+mem_heap_extra_B=785
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=26
+#-----------
+time=576720
+mem_heap_B=7488
+mem_heap_extra_B=736
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=27
+#-----------
+time=592575
+mem_heap_B=7383
+mem_heap_extra_B=721
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=28
+#-----------
+time=613129
+mem_heap_B=7519
+mem_heap_extra_B=825
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=29
+#-----------
+time=625907
+mem_heap_B=7324
+mem_heap_extra_B=716
+mem_stacks_B=0
+heap_tree=detailed
+n8: 7324 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n0: 340 in 23 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 160 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 52 in 6 places, all below massif's threshold (1.00%)
+#-----------
+snapshot=30
+#-----------
+time=645402
+mem_heap_B=7383
+mem_heap_extra_B=745
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=31
+#-----------
+time=663028
+mem_heap_B=7384
+mem_heap_extra_B=824
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=32
+#-----------
+time=674615
+mem_heap_B=7267
+mem_heap_extra_B=677
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=33
+#-----------
+time=692779
+mem_heap_B=7289
+mem_heap_extra_B=727
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=34
+#-----------
+time=700907
+mem_heap_B=7383
+mem_heap_extra_B=745
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=35
+#-----------
+time=718533
+mem_heap_B=7384
+mem_heap_extra_B=824
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=36
+#-----------
+time=730120
+mem_heap_B=7267
+mem_heap_extra_B=677
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=37
+#-----------
+time=748315
+mem_heap_B=7290
+mem_heap_extra_B=726
+mem_stacks_B=0
+heap_tree=detailed
+n8: 7290 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n0: 325 in 23 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 141 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 33 in 6 places, all below massif's threshold (1.00%)
+#-----------
+snapshot=38
+#-----------
+time=756443
+mem_heap_B=7384
+mem_heap_extra_B=744
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=39
+#-----------
+time=774079
+mem_heap_B=7388
+mem_heap_extra_B=820
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=40
+#-----------
+time=785733
+mem_heap_B=7268
+mem_heap_extra_B=676
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=41
+#-----------
+time=803949
+mem_heap_B=7289
+mem_heap_extra_B=727
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=42
+#-----------
+time=812077
+mem_heap_B=7383
+mem_heap_extra_B=745
+mem_stacks_B=0
+heap_tree=detailed
+n9: 7383 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n0: 324 in 22 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 154 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 46 in 6 places, all below massif's threshold (1.00%)
+ n1: 81 0x48636D4: _string_append_with_format_list (string.c:308)
+  n2: 81 0x4862B04: string_from_vformat (string.c:74)
+   n2: 81 0x4862A9A: string_from_format (string.c:67)
+    n2: 81 0x4862777: _log_write_in_level (log.c:149)
+     n2: 81 0x4862456: log_info (log.c:102)
+      n1: 81 0x10C2A4: fetch (cpu.c:315)
+       n1: 81 0x10BF01: hilo_ciclo_cpu (cpu.c:230)
+        n1: 81 0x48FDAC2: start_thread (pthread_create.c:442)
+         n0: 81 0x498EA83: clone (clone.S:100)
+      n0: 0 in 9 places, all below massif's threshold (1.00%)
+     n0: 0 in 2 places, all below massif's threshold (1.00%)
+    n0: 0 in 2 places, all below massif's threshold (1.00%)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+#-----------
+snapshot=43
+#-----------
+time=829703
+mem_heap_B=7384
+mem_heap_extra_B=824
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=44
+#-----------
+time=841290
+mem_heap_B=7267
+mem_heap_extra_B=677
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=45
+#-----------
+time=859454
+mem_heap_B=7289
+mem_heap_extra_B=727
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=46
+#-----------
+time=867582
+mem_heap_B=7383
+mem_heap_extra_B=745
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=47
+#-----------
+time=885208
+mem_heap_B=7384
+mem_heap_extra_B=824
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=48
+#-----------
+time=896795
+mem_heap_B=7267
+mem_heap_extra_B=677
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=49
+#-----------
+time=914990
+mem_heap_B=7290
+mem_heap_extra_B=726
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=50
+#-----------
+time=923118
+mem_heap_B=7384
+mem_heap_extra_B=744
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=51
+#-----------
+time=931529
+mem_heap_B=7258
+mem_heap_extra_B=686
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=52
+#-----------
+time=940754
+mem_heap_B=7388
+mem_heap_extra_B=820
+mem_stacks_B=0
+heap_tree=detailed
+n8: 7388 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n0: 407 in 23 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 157 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 49 in 6 places, all below massif's threshold (1.00%)
+#-----------
+snapshot=53
+#-----------
+time=949022
+mem_heap_B=7226
+mem_heap_extra_B=654
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=54
+#-----------
+time=959257
+mem_heap_B=7324
+mem_heap_extra_B=716
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=55
+#-----------
+time=967533
+mem_heap_B=7191
+mem_heap_extra_B=617
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=56
+#-----------
+time=978752
+mem_heap_B=7383
+mem_heap_extra_B=745
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=57
+#-----------
+time=987163
+mem_heap_B=7257
+mem_heap_extra_B=687
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=58
+#-----------
+time=996378
+mem_heap_B=7384
+mem_heap_extra_B=824
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=59
+#-----------
+time=1004579
+mem_heap_B=7225
+mem_heap_extra_B=655
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=60
+#-----------
+time=1014814
+mem_heap_B=7323
+mem_heap_extra_B=717
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=61
+#-----------
+time=1023038
+mem_heap_B=7190
+mem_heap_extra_B=618
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=62
+#-----------
+time=1034329
+mem_heap_B=7385
+mem_heap_extra_B=743
+mem_stacks_B=0
+heap_tree=detailed
+n9: 7385 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n0: 325 in 22 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 154 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 46 in 6 places, all below massif's threshold (1.00%)
+ n1: 82 0x48636D4: _string_append_with_format_list (string.c:308)
+  n2: 82 0x4862B04: string_from_vformat (string.c:74)
+   n2: 82 0x4862A9A: string_from_format (string.c:67)
+    n2: 82 0x4862777: _log_write_in_level (log.c:149)
+     n2: 82 0x4862456: log_info (log.c:102)
+      n1: 82 0x10C2A4: fetch (cpu.c:315)
+       n1: 82 0x10BF01: hilo_ciclo_cpu (cpu.c:230)
+        n1: 82 0x48FDAC2: start_thread (pthread_create.c:442)
+         n0: 82 0x498EA83: clone (clone.S:100)
+      n0: 0 in 9 places, all below massif's threshold (1.00%)
+     n0: 0 in 2 places, all below massif's threshold (1.00%)
+    n0: 0 in 2 places, all below massif's threshold (1.00%)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+#-----------
+snapshot=63
+#-----------
+time=1042778
+mem_heap_B=7257
+mem_heap_extra_B=687
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=64
+#-----------
+time=1051993
+mem_heap_B=7384
+mem_heap_extra_B=824
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=65
+#-----------
+time=1060194
+mem_heap_B=7225
+mem_heap_extra_B=655
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=66
+#-----------
+time=1070504
+mem_heap_B=7325
+mem_heap_extra_B=715
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=67
+#-----------
+time=1078792
+mem_heap_B=7190
+mem_heap_extra_B=618
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=68
+#-----------
+time=1090083
+mem_heap_B=7386
+mem_heap_extra_B=742
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=69
+#-----------
+time=1098532
+mem_heap_B=7258
+mem_heap_extra_B=686
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=70
+#-----------
+time=1107757
+mem_heap_B=7388
+mem_heap_extra_B=820
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=71
+#-----------
+time=1116025
+mem_heap_B=7226
+mem_heap_extra_B=654
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=72
+#-----------
+time=1126335
+mem_heap_B=7326
+mem_heap_extra_B=714
+mem_stacks_B=0
+heap_tree=detailed
+n9: 7326 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n0: 262 in 22 places, all below massif's threshold (1.00%)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 160 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 52 in 6 places, all below massif's threshold (1.00%)
+ n1: 80 0x48636D4: _string_append_with_format_list (string.c:308)
+  n2: 80 0x4862B04: string_from_vformat (string.c:74)
+   n2: 80 0x4862A9A: string_from_format (string.c:67)
+    n2: 80 0x4862777: _log_write_in_level (log.c:149)
+     n2: 80 0x4862456: log_info (log.c:102)
+      n1: 80 0x10C4D1: decode_execute (cpu.c:353)
+       n1: 80 0x10BF44: hilo_ciclo_cpu (cpu.c:238)
+        n1: 80 0x48FDAC2: start_thread (pthread_create.c:442)
+         n0: 80 0x498EA83: clone (clone.S:100)
+      n0: 0 in 9 places, all below massif's threshold (1.00%)
+     n0: 0 in 2 places, all below massif's threshold (1.00%)
+    n0: 0 in 2 places, all below massif's threshold (1.00%)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+#-----------
+snapshot=73
+#-----------
+time=1134644
+mem_heap_B=7191
+mem_heap_extra_B=617
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=74
+#-----------
+time=1145937
+mem_heap_B=7381
+mem_heap_extra_B=747
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=75
+#-----------
+time=1154386
+mem_heap_B=7253
+mem_heap_extra_B=691
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=76
+#-----------
+time=1162678
+mem_heap_B=7352
+mem_heap_extra_B=760
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=77
+#-----------
+time=1170934
+mem_heap_B=7220
+mem_heap_extra_B=612
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=78
+#-----------
+time=1181290
+mem_heap_B=7322
+mem_heap_extra_B=686
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=79
+#-----------
+time=1189510
+mem_heap_B=7189
+mem_heap_extra_B=619
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=80
+#-----------
+time=1200251
+mem_heap_B=7336
+mem_heap_extra_B=656
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=81
+#-----------
+time=1208924
+mem_heap_B=7258
+mem_heap_extra_B=638
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=82
+#-----------
+time=1218380
+mem_heap_B=7390
+mem_heap_extra_B=666
+mem_stacks_B=0
+heap_tree=detailed
+n9: 7390 (heap allocation functions) malloc/new/new[], --alloc-fns, etc.
+ n1: 5120 0x48E7BA3: _IO_file_doallocate (filedoalloc.c:101)
+  n2: 5120 0x48F6CDF: _IO_doallocbuf (genops.c:347)
+   n1: 5120 0x48F5F5F: _IO_file_overflow@@GLIBC_2.2.5 (fileops.c:744)
+    n1: 5120 0x48F46D4: _IO_new_file_xsputn (fileops.c:1243)
+     n2: 5120 0x48F46D4: _IO_file_xsputn@@GLIBC_2.2.5 (fileops.c:1196)
+      n1: 4096 0x48E8A9C: fputs (iofputs.c:38)
+       n1: 4096 0x48619FA: txt_write_in_file (txt.c:27)
+        n1: 4096 0x48627A1: _log_write_in_level (log.c:158)
+         n1: 4096 0x486237E: log_debug (log.c:95)
+          n1: 4096 0x10B8F3: inicializarCpu (cpu.c:66)
+           n0: 4096 0x10A70A: main (main.c:13)
+      n1: 1024 0x48E000B: outstring_func (vfprintf-internal.c:239)
+       n1: 1024 0x48E000B: __vfprintf_internal (vfprintf-internal.c:1517)
+        n1: 1024 0x48C979E: printf (printf.c:33)
+         n1: 1024 0x4861A34: txt_write_in_stdout (txt.c:32)
+          n1: 1024 0x48627EF: _log_write_in_level (log.c:166)
+           n1: 1024 0x486237E: log_debug (log.c:95)
+            n1: 1024 0x10B8F3: inicializarCpu (cpu.c:66)
+             n0: 1024 0x10A70A: main (main.c:13)
+   n0: 0 in 1 place, below massif's threshold (1.00%)
+ n1: 544 0x40147D9: calloc (rtld-malloc.h:44)
+  n1: 544 0x40147D9: allocate_dtv (dl-tls.c:375)
+   n1: 544 0x40147D9: _dl_allocate_tls (dl-tls.c:634)
+    n1: 544 0x48FE7B4: allocate_stack (allocatestack.c:430)
+     n2: 544 0x48FE7B4: pthread_create@@GLIBC_2.34 (pthread_create.c:647)
+      n0: 272 0x10A7CF: main (main.c:34)
+      n0: 272 0x10A7EE: main (main.c:35)
+ n1: 472 0x48E864D: __fopen_internal (iofopen.c:65)
+  n2: 472 0x48E864D: fopen@@GLIBC_2.2.5 (iofopen.c:86)
+   n1: 472 0x48619D1: txt_open_for_append (txt.c:23)
+    n1: 472 0x4862130: log_create (log.c:62)
+     n1: 472 0x10B8C7: inicializarCpu (cpu.c:65)
+      n0: 472 0x10A70A: main (main.c:13)
+   n0: 0 in 2 places, all below massif's threshold (1.00%)
+ n0: 301 in 24 places, all below massif's threshold (1.00%)
+ n1: 272 0x10B6B5: inicializarCpu (cpu.c:35)
+  n0: 272 0x10A70A: main (main.c:13)
+ n1: 256 0x485FF38: dictionary_create_element (dictionary.c:249)
+  n1: 256 0x485F83B: dictionary_put (dictionary.c:73)
+   n1: 256 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 256 0x4863218: string_iterate_lines (string.c:200)
+     n1: 256 0x485F2AB: config_create (config.c:63)
+      n1: 256 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 256 0x10A70A: main (main.c:13)
+ n1: 160 0x485F700: dictionary_create (dictionary.c:40)
+  n1: 160 0x485F1E3: config_create (config.c:39)
+   n1: 160 0x10B6CC: inicializarCpu (cpu.c:37)
+    n0: 160 0x10A70A: main (main.c:13)
+ n2: 153 0x491158E: strdup (strdup.c:42)
+  n1: 108 0x485F827: dictionary_put (dictionary.c:73)
+   n1: 108 0x485F0D8: add_cofiguration.0 (config.c:58)
+    n1: 108 0x4863218: string_iterate_lines (string.c:200)
+     n1: 108 0x485F2AB: config_create (config.c:63)
+      n1: 108 0x10B6CC: inicializarCpu (cpu.c:37)
+       n0: 108 0x10A70A: main (main.c:13)
+  n0: 45 in 6 places, all below massif's threshold (1.00%)
+ n1: 112 0x4862915: string_append (string.c:47)
+  n1: 112 0x4863721: _string_append_with_format_list (string.c:312)
+   n1: 112 0x4862B04: string_from_vformat (string.c:74)
+    n0: 112 in 2 places, all below massif's threshold (1.00%)
+#-----------
+snapshot=83
+#-----------
+time=1226775
+mem_heap_B=7235
+mem_heap_extra_B=693
+mem_stacks_B=0
+heap_tree=empty
+#-----------
+snapshot=84
+#-----------
+time=1234923
+mem_heap_B=7301
+mem_heap_extra_B=635
+mem_stacks_B=0
+heap_tree=empty

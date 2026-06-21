@@ -85,8 +85,9 @@ void op_jnz(t_cpu* cpu, Instruccion* inst)
 
 void op_copy_memory(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t val = leer_registro(cpu, inst->val1);
-    escribir_registro(cpu, inst->val2, (uint32_t)val);
+    uint8_t *val = getRegistro(cpu, inst->val1);
+    // escribir_registro(cpu, inst->val2, (uint32_t)val);
+
     cpu->contexto->pc++;
 }
 
@@ -96,73 +97,86 @@ void op_stdout(t_cpu* cpu, Instruccion* inst)
     log_info(cpu->logger, "## PID: %d - STDOUT: %ld", cpu->pid_proceso, val);
     cpu->contexto->pc++;
 }
-/*
+
 void op_mutex_create(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_CREATE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+
 }
 
 void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_LOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    cpu->ejecutando = false;
+
 }
 
 void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
     t_paquete* p = crear_paquete(MUTEX_UNLOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+    cpu->ejecutando = false;
+
 }
-*/
+
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val2);
-    if (dir < 0) dir = atoi(inst->val2);
 
-    t_paquete* p = crear_paquete(KM_READ_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
+    uint32_t * regDestino =  getRegistroExtendido(cpu, inst->val1 );
+    uint8_t  regOrigen = cpu->contexto->si;
+    *regDestino = (uint32_t)regOrigen;
 
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-    if (resp && *(int*)list_get(resp, 0) == KM_RESPONSE_READ) {
-        uint32_t valor = *(uint32_t*) list_get(resp, 1);
-        escribir_registro(cpu, inst->val1, valor);
-    }
-    if (resp) list_destroy_and_destroy_elements(resp, free);
     cpu->contexto->pc++;
 }
 
 void op_mov_out(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val1);
-    if (dir < 0) dir = atoi(inst->val1);
-    int64_t val = leer_registro(cpu, inst->val2);
-    if (val < 0) val = atoi(inst->val2);
+    uint32_t *regOrigen  =  getRegistroExtendido(cpu, inst->val1 );
+    uint32_t  regDestino = cpu->contexto->di;
 
-    t_paquete* p = crear_paquete(KM_WRITE_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir, v = (uint32_t)val;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    agregar_a_paquete(p, &v, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
+    // llamar al traductor de direcciones
+
+    // guardo el dato en DI
+    *regOrigen = regDestino;
     cpu->contexto->pc++;
+
+    // int64_t dir = leer_registro(cpu, inst->val1);
+    // if (dir < 0) dir = atoi(inst->val1);
+    // int64_t val = leer_registro(cpu, inst->val2);
+    // if (val < 0) val = atoi(inst->val2);
+
+    // t_paquete* p = crear_paquete(KM_WRITE_MEM);
+    // agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    // uint32_t d = (uint32_t)dir, v = (uint32_t)val;
+    // agregar_a_paquete(p, &d, sizeof(uint32_t));
+    // agregar_a_paquete(p, &v, sizeof(uint32_t));
+    // enviar_paquete(p, cpu->socket_kernel_memory);
+    // eliminar_paquete(p);
+
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
@@ -230,7 +244,7 @@ void op_stdin(t_cpu* cpu, Instruccion* inst)
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    //notificar_desalojo(cpu, MOTIVO_IO);
+    notificar_desalojo(cpu, MOTIVO_IO);
 
     cpu->ejecutando = false;
 }
@@ -256,68 +270,4 @@ void op_exit(t_cpu* cpu, Instruccion* inst)
     notificar_desalojo(cpu, EXIT_PROCESS);
 
     cpu->ejecutando = false;
-}
-
-void op_mutex_create(t_cpu* cpu, Instruccion* inst)
-{
-    // 1. Siempre avanzar el Program Counter ANTES de guardar el contexto
-    cpu->contexto->pc++;
-    
-    // 2. Guardar el estado actual en Kernel Memory
-    enviar_contexto_a_km(cpu);
-
-    // 3. Empaquetar y enviar la Syscall al Kernel Scheduler
-    t_paquete* p = crear_paquete(MUTEX_CREATE);
-
-    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-
-    // 4. ¡APAGAR EL CICLO! (Desalojo)
-    cpu->ejecutando = false; 
-    
-    // Opcional: Podrías hacer un log local para la CPU
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
-}
-
-void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
-{
-    // 1. Avanzar PC
-    cpu->contexto->pc++;
-    
-    // 2. Guardar contexto en Memoria
-    enviar_contexto_a_km(cpu);
-
-    // 3. Avisar al Planificador
-    t_paquete* p = crear_paquete(MUTEX_LOCK);
-    
-    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-
-    // 4. ¡APAGAR EL CICLO! (Desalojo por posible bloqueo)
-    cpu->ejecutando = false;
-    
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_LOCK", cpu->pid_proceso);
-}
-
-void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
-{
-    // 1. Avanzar PC
-    cpu->contexto->pc++;
-    
-    // 2. Guardar contexto en Memoria
-    enviar_contexto_a_km(cpu);
-
-    // 3. Avisar al Planificador
-    t_paquete* p = crear_paquete(MUTEX_UNLOCK);
-    
-    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-
-    // 4. ¡APAGAR EL CICLO! (Desalojo porque podría despertar a otro proceso con mayor prioridad)
-    cpu->ejecutando = false;
-    
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_UNLOCK", cpu->pid_proceso);
 }
