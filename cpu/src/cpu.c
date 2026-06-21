@@ -19,9 +19,16 @@ instr_handler tabla[TOTAL_ENUM] = {
     [SLEEP]        = op_sleep,
     [STDOUT]       = op_stdout,
     [STDIN]        = op_stdin,
+    [INIT_PROC]    = op_init_proc,
     [EXIT]         = op_exit,
+    
 };
-
+char* nombres[] = {
+    "NOOP", "SET", "SUM", "SUB", "JNZ",
+    "COPY_MEM","MOV_IN" ,"MOV_OUT", "MUTEX_CREATE", "MUTEX_LOCK",
+    "MUTEX_UNLOCK", "MEM_ALLOC", "MEM_FREE", "SLEEP",
+    "STDOUT", "STDIN","INIT_PROC", "EXIT","TOTAL_ENUM", 
+};
 
 t_cpu* inicializarCpu(int argc, char* argv[])
 {
@@ -60,15 +67,21 @@ t_cpu* inicializarCpu(int argc, char* argv[])
 
     return cpu;
 }
-int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_log *log){
+
+int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu){
     int socket = crear_conexion(ip,puerto);
     if (socket == -1) {
-        log_error(log, "No pude conectarme al %s",modulo); return EXIT_FAILURE;
+        log_error(cpu->logger, "No pude conectarme al %s",modulo); return EXIT_FAILURE;
     }
     t_paquete* paquete = crear_paquete(codOP);
     enviar_paquete(paquete, socket);
     eliminar_paquete(paquete);
-    log_info(log, "Handshake enviado al %s", modulo);
+    log_info(cpu->logger, "Handshake enviado al %s", modulo);
+    
+    t_paquete* paqueteID = crear_paquete(CPU_ID);
+    agregar_a_paquete(paqueteID,&(cpu->idCpu), sizeof(int));
+    enviar_paquete(paqueteID, socket);
+    eliminar_paquete(paqueteID);
     return socket;
 }
 void verificar_cpu(t_cpu* cpu)
@@ -119,7 +132,7 @@ void* hilo_scheduler(void* arg)
 
             case INTERRUPCION: {
                 int pid    = *(int*) list_get(paquete, 1);
-                int motivo = *(int*) list_get(paquete, 2);
+                // int motivo = *(int*) list_get(paquete, 2);// eliminar 
                 list_destroy_and_destroy_elements(paquete, free);
 
                 // Escribir los tres campos como unidad atómica
@@ -128,11 +141,11 @@ void* hilo_scheduler(void* arg)
                 pthread_mutex_lock(&cpu->mutex_interrupcion);
                 cpu->interrupcion_pendiente = true;
                 cpu->pid_interrumpido       = pid;
-                cpu->motivo_interrupcion    = motivo;
+                // cpu->motivo_interrupcion    = motivo;
                 pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
-                log_info(cpu->logger, "[HILO1] Interrupción PID=%d motivo=%d",
-                         pid, motivo);
+                log_info(cpu->logger, "[HILO1] Interrupción PID=%d ",
+                         pid);
                 break;
             }
 
@@ -156,6 +169,9 @@ void* hilo_scheduler(void* arg)
 // Se activa cuando mutex_proceso se libera.
 // Antes de cada instrucción verifica mutex_interrupcion.
 // ─────────────────────────────────────────────────────────────
+
+
+
 void* hilo_ciclo_cpu(void* arg)
 {
     t_cpu* cpu = (t_cpu*) arg;
@@ -173,6 +189,10 @@ void* hilo_ciclo_cpu(void* arg)
         cpu->hay_proceso = false;
         int pid_actual = cpu->pid_proceso; // copia local para usar sin mutex
         pthread_mutex_unlock(&cpu->mutex_proceso);
+
+        if(pid_actual < 0){
+            continue;
+        }
 
         log_info(cpu->logger, "[HILO2] Ejecutando PID=%d", pid_actual);
 
@@ -199,55 +219,12 @@ void* hilo_ciclo_cpu(void* arg)
         cpu->contexto = deserializar_contexto(list_get(resp, 1));
         list_destroy_and_destroy_elements(resp, free);
 
-        log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d",
-                 cpu->contexto->pc);
+        log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d", cpu->contexto->pc);
 
         // ── Ciclo de instrucción ──────────────────────────────
         cpu->ejecutando = true;
 
         while (cpu->ejecutando) {
-
-            // CHECK INTERRUPT — antes de fetchear
-            // Lectura atómica de los tres campos bajo mutex
-            pthread_mutex_lock(&cpu->mutex_interrupcion);
-            bool hay_int  = cpu->interrupcion_pendiente;
-            int  pid_int  = cpu->pid_interrumpido;
-            int  mot_int  = cpu->motivo_interrupcion;
-            pthread_mutex_unlock(&cpu->mutex_interrupcion);
-
-            if (hay_int) {
-                if (pid_int == pid_actual) {
-                    // La interrupción es para este proceso → desalojar
-                    log_info(cpu->logger,
-                             "[HILO2] Interrupción PID=%d motivo=%d",
-                             pid_actual, mot_int);
-
-                    enviar_contexto_a_km(cpu);
-                    notificar_desalojo(cpu, mot_int);
-
-                    // Limpiar el flag bajo mutex
-                    pthread_mutex_lock(&cpu->mutex_interrupcion);
-                    cpu->interrupcion_pendiente = false;
-                    cpu->pid_interrumpido       = -1;
-                    cpu->motivo_interrupcion    = -1;
-                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
-
-                    cpu->ejecutando = false;
-                    break;
-
-                } else {
-                    // La interrupción es para otro PID → descartarla
-                    log_info(cpu->logger,
-                             "[HILO2] Interrupción descartada (era para PID=%d)",
-                             pid_int);
-
-                    pthread_mutex_lock(&cpu->mutex_interrupcion);
-                    cpu->interrupcion_pendiente = false;
-                    cpu->pid_interrumpido       = -1;
-                    cpu->motivo_interrupcion    = -1;
-                    pthread_mutex_unlock(&cpu->mutex_interrupcion);
-                }
-            }
 
             // FETCH
             Instruccion inst = fetch(cpu);
@@ -262,10 +239,24 @@ void* hilo_ciclo_cpu(void* arg)
 
             if (inst.val1) free(inst.val1);
             if (inst.val2) free(inst.val2);
+
+            if (!cpu->ejecutando){      // esto en algun momento se va -> en la implementaciones de las intrucciones
+                break;                  //  al final de cada intruccion tiene que hacer cpu-> ejecutando = false
+            }                          
+
+            // CHECK INTERRUPT — después de ejecutar
+            atender_interrupciones(cpu);
+
+
         }
 
         log_info(cpu->logger, "[HILO2] PID=%d terminó ciclo", pid_actual);
-        cpu->pid_proceso = -1;
+        
+        pthread_mutex_lock(&cpu->mutex_interrupcion);
+        cpu->interrupcion_pendiente = false;
+        cpu->pid_interrumpido = -1;
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
         if (cpu->contexto != NULL) {
             free(cpu->contexto);
             cpu->contexto = NULL;
@@ -273,6 +264,35 @@ void* hilo_ciclo_cpu(void* arg)
     }
 
     return NULL;
+}
+
+void atender_interrupciones(t_cpu* cpu){
+    pthread_mutex_lock(&cpu->mutex_interrupcion);
+    bool hay_int = cpu->interrupcion_pendiente;
+    int pid_interrupcion = cpu->pid_interrumpido;
+    pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+
+    if (hay_int && pid_interrupcion == cpu->pid_proceso) {
+        log_info(cpu->logger, "## Interrupción recibida");
+
+        enviar_contexto_a_km(cpu);
+
+        pthread_mutex_lock(&cpu->mutex_interrupcion);
+        cpu->interrupcion_pendiente = false;
+        cpu->pid_interrumpido       = -1;
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);
+
+        cpu->ejecutando = false;
+        notificar_desalojo(cpu, CPU_LIBRE);
+
+    }else if(hay_int && pid_interrupcion != cpu->pid_proceso){
+        pthread_mutex_lock(&cpu->mutex_interrupcion);
+        cpu->interrupcion_pendiente = false;
+        cpu->pid_interrumpido       = -1;
+        pthread_mutex_unlock(&cpu->mutex_interrupcion);   
+    }
+
 }
 
 
@@ -287,18 +307,23 @@ Instruccion fetch(t_cpu* cpu)
     eliminar_paquete(p);
 
     t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    
     if (resp == NULL) {
         log_error(cpu->logger, "[FETCH] Sin respuesta de KM");
         return inst;
     }
+    log_info(cpu->logger, "## PID: %d - FETCH - Program Counter: %d",
+                 cpu->pid_proceso, cpu->contexto->pc);
+
 
     int codOp = *(int*) list_get(resp, 0);
+  
     if (codOp == KM_RESPONSE_INTRUCTION) {
+          
         char*  linea  = (char*) list_get(resp, 1);
         char** tokens = string_split(linea, " ");
+         log_info(cpu->logger, "## test - %s",linea);
 
-        log_info(cpu->logger, "## PID: %d - Instrucción: %s - PC: %d",
-                 cpu->pid_proceso, linea, cpu->contexto->pc);
         inst.op   = parsear_operacion(tokens[0]);
 
         if(string_array_size(tokens) > 1 ){
@@ -325,6 +350,7 @@ Instruccion fetch(t_cpu* cpu)
 void decode_execute(t_cpu* cpu, Instruccion* inst)
 {
     instr_handler fn = tabla[inst->op];
+    log_info(cpu->logger, "## PID: %d - Instrucción:%s - PC: %d", cpu->pid_proceso, nombres[inst->op], cpu->contexto->pc);
     if (fn != NULL)
         fn(cpu, inst);
     else
@@ -349,25 +375,17 @@ void enviar_contexto_a_km(t_cpu* cpu)
 }
 
 
-void notificar_desalojo(t_cpu* cpu, int motivo)
+void notificar_desalojo(t_cpu* cpu, op_code codOP)
 {
-    op_code cod;
-    switch (motivo) {
-        case MOTIVO_IO:         cod = CPU_BLOQUEADO_IO; break;
-        case MOTIVO_EXIT:       cod = EXIT_PROCESS;   break;
-        default:                cod = CPU_DESALOJO;     break;
-    }
-
-    t_paquete* p = crear_paquete(cod);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, &motivo,           sizeof(int));
+    t_paquete* p = crear_paquete(codOP);
+    // agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
-    log_info(cpu->logger, "[CPU] PID=%d devuelto al Scheduler motivo=%d",cpu->pid_proceso, motivo);
+    log_info(cpu->logger, "[CPU] PID=%d devuelto al Scheduler ",cpu->pid_proceso);
 }
 
-InstOperacion parsear_operacion(char* str)
+op_code parsear_operacion(char* str)
 {
     if (strcmp(str, "NOOP") == 0) return NOOP;
     if (strcmp(str, "SET") == 0) return SET;
@@ -385,8 +403,37 @@ InstOperacion parsear_operacion(char* str)
     if (strcmp(str, "SLEEP") == 0) return SLEEP;
     if (strcmp(str, "STDOUT") == 0) return STDOUT;
     if (strcmp(str, "STDIN") == 0) return STDIN;
+    if (strcmp(str, "INIT_PROC") == 0) return INIT_PROC;
     if (strcmp(str, "EXIT") == 0) return EXIT;
     return TOTAL_ENUM;
 }
 
 //mmu
+
+void calcularDireccion(int direccionLogica, int tamanioMaximo, t_cpu* cpu ){
+    // debo buscar la pagina en la tabla de segmentos
+    
+    int numSegmento = (int)( direccionLogica / tamanioMaximo);
+    int desplazamiento = direccionLogica % tamanioMaximo;
+    int base[2];
+    int direccionFisica =  base[numSegmento] +desplazamiento; 
+}
+
+// void leerDireccionStick(t_cpu * cpu){
+    
+    
+//     t_paquete* p = crear_paquete(MS_READ);
+//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+//     agregar_a_paquete(p, buf->stream, buf->size);
+//     eliminar_paquete(p);
+
+// }
+// void escribirDireccionStick(t_cpu * cpu){
+    
+    
+//     t_paquete* p = crear_paquete(MS_READ);
+//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+//     agregar_a_paquete(p, buf->stream, buf->size);
+//     eliminar_paquete(p);
+
+// }

@@ -85,8 +85,9 @@ void op_jnz(t_cpu* cpu, Instruccion* inst)
 
 void op_copy_memory(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t val = leer_registro(cpu, inst->val1);
-    escribir_registro(cpu, inst->val2, (uint32_t)val);
+    uint8_t *val = getRegistro(cpu, inst->val1);
+    // escribir_registro(cpu, inst->val2, (uint32_t)val);
+
     cpu->contexto->pc++;
 }
 
@@ -99,70 +100,83 @@ void op_stdout(t_cpu* cpu, Instruccion* inst)
 
 void op_mutex_create(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_CREATE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+
 }
 
 void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_LOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    cpu->ejecutando = false;
+
 }
 
 void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
     t_paquete* p = crear_paquete(MUTEX_UNLOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+    cpu->ejecutando = false;
+
 }
 
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val2);
-    if (dir < 0) dir = atoi(inst->val2);
 
-    t_paquete* p = crear_paquete(KM_READ_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
+    uint32_t * regDestino =  getRegistroExtendido(cpu, inst->val1 );
+    uint8_t  regOrigen = cpu->contexto->si;
+    *regDestino = (uint32_t)regOrigen;
 
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-    if (resp && *(int*)list_get(resp, 0) == KM_RESPONSE_READ) {
-        uint32_t valor = *(uint32_t*) list_get(resp, 1);
-        escribir_registro(cpu, inst->val1, valor);
-    }
-    if (resp) list_destroy_and_destroy_elements(resp, free);
     cpu->contexto->pc++;
 }
 
 void op_mov_out(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val1);
-    if (dir < 0) dir = atoi(inst->val1);
-    int64_t val = leer_registro(cpu, inst->val2);
-    if (val < 0) val = atoi(inst->val2);
+    uint32_t *regOrigen  =  getRegistroExtendido(cpu, inst->val1 );
+    uint32_t  regDestino = cpu->contexto->di;
 
-    t_paquete* p = crear_paquete(KM_WRITE_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir, v = (uint32_t)val;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    agregar_a_paquete(p, &v, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
+    // llamar al traductor de direcciones
+
+    // guardo el dato en DI
+    *regOrigen = regDestino;
     cpu->contexto->pc++;
+
+    // int64_t dir = leer_registro(cpu, inst->val1);
+    // if (dir < 0) dir = atoi(inst->val1);
+    // int64_t val = leer_registro(cpu, inst->val2);
+    // if (val < 0) val = atoi(inst->val2);
+
+    // t_paquete* p = crear_paquete(KM_WRITE_MEM);
+    // agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    // uint32_t d = (uint32_t)dir, v = (uint32_t)val;
+    // agregar_a_paquete(p, &d, sizeof(uint32_t));
+    // agregar_a_paquete(p, &v, sizeof(uint32_t));
+    // enviar_paquete(p, cpu->socket_kernel_memory);
+    // eliminar_paquete(p);
+
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
@@ -204,25 +218,24 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
 
 void op_sleep(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t tiempo = leer_registro(cpu, inst->val1);
+    int tiempo = leer_registro(cpu, inst->val1);
     if (tiempo < 0) tiempo = atoi(inst->val1);
 
-    log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
+    log_info(cpu->logger, "## PID: %d - SLEEP %d", cpu->pid_proceso, tiempo);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
-    // Notificar al Scheduler: bloqueado por IO con el tiempo
-    t_paquete* p = crear_paquete(CPU_BLOQUEADO_IO);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    int motivo = MOTIVO_IO;
-    agregar_a_paquete(p, &motivo, sizeof(int));
-    uint32_t t32 = (uint32_t)tiempo;
-    agregar_a_paquete(p, &t32, sizeof(uint32_t));
+    t_paquete* p = crear_paquete(SLEEP); 
+    int t32 = (int)tiempo;
+    agregar_a_paquete(p, &t32, sizeof(int));
+    
+    cpu->ejecutando = false;
+    
+
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
-    cpu->ejecutando = false;
 }
 
 void op_stdin(t_cpu* cpu, Instruccion* inst)
@@ -235,14 +248,26 @@ void op_stdin(t_cpu* cpu, Instruccion* inst)
 
     cpu->ejecutando = false;
 }
+void op_init_proc(t_cpu* cpu, Instruccion* inst){
+    char * nombre = inst->val1;
+    int prioridad = atoi(inst->val2);
+    t_paquete* paquete = crear_paquete(INIT_PROC);
+    agregar_a_paquete(paquete , nombre, strlen(nombre)+1);
+    agregar_a_paquete(paquete , &prioridad,sizeof(int) );
+    enviar_paquete(paquete, cpu->socket_scheduler);
 
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+    // notificar_desalojo(cpu, INIT_PROC);
+    cpu->ejecutando = false;
+}
 void op_exit(t_cpu* cpu, Instruccion* inst)
 {
     log_info(cpu->logger, "## PID: %d - EXIT", cpu->pid_proceso);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    notificar_desalojo(cpu, MOTIVO_EXIT);
+    notificar_desalojo(cpu, EXIT_PROCESS);
 
     cpu->ejecutando = false;
 }

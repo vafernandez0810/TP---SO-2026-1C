@@ -8,29 +8,29 @@
 #include "utils.h"
 #include "contexto.h"
 
-typedef enum {
-    NOOP,
-    SET,
-    SUM,
-    SUB,
-    JNZ,
-    COPY_MEM,
-    MOV_IN,
-    MOV_OUT,
-    MUTEX_CREATE,
-    MUTEX_LOCK,
-    MUTEX_UNLOCK,
-    MEM_ALLOC,
-    MEM_FREE,
-    SLEEP,
-    STDOUT,
-    STDIN,
-    EXIT,
-    TOTAL_ENUM
-} InstOperacion;
+// typedef enum {
+//     NOOP,
+//     SET,
+//     SUM,
+//     SUB,
+//     JNZ,
+//     COPY_MEM,
+//     MOV_IN,
+//     MOV_OUT,
+//     MUTEX_CREATE,
+//     MUTEX_LOCK,
+//     MUTEX_UNLOCK,
+//     MEM_ALLOC,
+//     MEM_FREE,
+//     SLEEP,
+//     STDOUT,
+//     STDIN,
+//     EXIT,
+//     TOTAL_ENUM
+// } InstOperacion;
 
 typedef struct {
-    InstOperacion op;
+    op_code op;
     char* val1;
     char* val2;
 } Instruccion;
@@ -54,6 +54,9 @@ typedef struct {
     int socket_scheduler;
     int socket_kernel_memory;
     int socket_memory;
+
+    // memoria
+    int tam_max_segemento;
 
      // Proceso en ejecución
     int         pid_proceso;
@@ -83,19 +86,22 @@ extern instr_handler tabla[TOTAL_ENUM];
 
 t_cpu*        inicializarCpu(int argc, char* argv[]);
 void          verificar_cpu(t_cpu* cpu);
-InstOperacion parsear_operacion(char* str);
+op_code parsear_operacion(char* str);
 
 Instruccion fetch(t_cpu* cpu);
 void decode_execute(t_cpu* cpu, Instruccion* inst);
 void enviar_contexto_a_km(t_cpu* cpu);
-void notificar_desalojo(t_cpu* cpu, int motivo);
-int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_log * log);
+void atender_interrupciones(t_cpu* cpu);
+void notificar_desalojo(t_cpu* cpu, op_code codOP);
+int iniciarlizarConexion(char * ip, char *puerto, char* modulo, op_code codOP, t_cpu *cpu);
 
 uint8_t*  getRegistro(t_cpu* cpu, char* nombre);
 uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);
 
 void* hilo_scheduler (void* arg);
 void* hilo_ciclo_cpu (void* arg);
+char * parsear_operacion_to_str(op_code* opCode);
+void traductor_de_direcciones(int direccionLogica, int tamañoMaximo, t_cpu* cpu );
 
 void op_noop        (t_cpu*, Instruccion*);
 void op_set         (t_cpu*, Instruccion*);
@@ -113,6 +119,7 @@ void op_mem_free    (t_cpu*, Instruccion*);
 void op_sleep       (t_cpu*, Instruccion*);
 void op_stdout      (t_cpu*, Instruccion*);
 void op_stdin       (t_cpu*, Instruccion*);
+void op_init_proc   (t_cpu*, Instruccion*);
 void op_exit        (t_cpu*, Instruccion*);
 
 #endif
