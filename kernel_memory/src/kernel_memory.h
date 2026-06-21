@@ -22,7 +22,6 @@ typedef struct {
     t_list*  procesos;
     t_list*  memory_sticks;
     uint32_t memoria_total;
-    pthread_mutex_t mutex_memoria_total;
     pthread_mutex_t mutex_procesos;  
     pthread_mutex_t mutex_memory_sticks;  
 } t_kernel_memory;
@@ -51,7 +50,7 @@ typedef struct {
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
 void verificar_kernel_memory(t_kernel_memory* km);
 
-//Atender clientes
+//atender clientes
 void atender_conexiones(t_kernel_memory* km);
 void* hilo_atender_cliente(void* arg);
 
@@ -69,16 +68,11 @@ void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* p
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
 void manejar_get_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
-//TODO: estos dos son de KS
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
-//Memory sticks
+//memory sticks
 t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
-
-//KS
-void notificar_memoria_disponible(t_kernel_memory* km);
-void notificar_bsod(t_kernel_memory* km);
 
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);

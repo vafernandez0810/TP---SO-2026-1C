@@ -6,59 +6,27 @@
 
 typedef enum
 {
-     //INSTRUCCIONES
-    NOOP,
-    SET,
-    SUM,
-    SUB,
-    JNZ,
-    COPY_MEM,
-    MOV_IN,
-    MOV_OUT,
-    MUTEX_CREATE,
-    MUTEX_LOCK,
-    MUTEX_UNLOCK,
-    MEM_ALLOC,
-    MEM_FREE,
-    SLEEP,
-    STDOUT,
-    STDIN,
-    // **** Syscalls **** 
-    INIT_PROC, 
-    EXIT,
-    TOTAL_ENUM,
-    
     // I/O -> KERNEL SCHEDULER
     IO_HANDSHAKE,
     IO_REQUEST,
 
     // CPU -> KERNEL SCHEDULER
-
-    // **** Inicialización ****
-
     CPU_KS_HANDSHAKE,
     CPU_ID,
     SCHEDULER_PID,
-
-    // **** Interrupciones ****
-
-    INTERRUPCION, // Pedido de interrupcion
-    CPU_LIBRE,    // Confirmacion de interrupcion
-
-    EXEC_PROCESS, // Envío de PID a ejecutar en cpu
-
-    
-    //MUTEX_CREATE,
-    //MUTEX_LOCK,
-    //MUTEX_UNLOCK,
+    INTERRUPCION,
+    INIT_PROC, // Syscall Iniciar nuevo proceso
+    EXEC_PROCESS,
     EXIT_PROCESS,
-
-   
-    MOTIVO_IO, // Hay que eliminarla pero cpu la usa 
-    MOTIVO_EXIT, // Hay que eliminarla pero cpu la usa
-    CPU_BLOQUEADO_IO, // Hay que eliminarla pero cpu la usa
-    CPU_DESALOJO, // Hay que eliminarla pero cpu la usa
-
+    CPU_BLOQUEADO_IO,
+    CPU_FINALIZADO,
+    CPU_DESALOJO,
+    MOTIVO_IO,
+    MOTIVO_EXIT,
+    INTERRUPCION_FIN_QUANTUM,
+    KM_DESALOJO_QUANTUM,
+    CPU_LIBRE,
+    
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
     KS_REQUEST,

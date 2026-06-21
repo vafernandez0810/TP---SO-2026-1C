@@ -240,9 +240,9 @@ void* hilo_ciclo_cpu(void* arg)
             if (inst.val1) free(inst.val1);
             if (inst.val2) free(inst.val2);
 
-            if (!cpu->ejecutando){      // esto en algun momento se va -> en la implementaciones de las intrucciones
-                break;                  //  al final de cada intruccion tiene que hacer cpu-> ejecutando = false
-            }                          
+            if (!cpu->ejecutando){     
+                break;                  
+            }                     // funciona no lo toquen     
 
             // CHECK INTERRUPT — después de ejecutar
             atender_interrupciones(cpu);
