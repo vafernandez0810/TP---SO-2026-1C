@@ -4,7 +4,6 @@ t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[])
 {
     t_kernel_scheduler* ks = malloc(sizeof(t_kernel_scheduler));
 
-
     ks->config                 = config_create(argv[1]);
     ks->log_level              = config_get_string_value(ks->config, "LOG_LEVEL");
     ks->puerto_escucha         = config_get_string_value(ks->config, "PUERTO_ESCUCHA");
@@ -13,18 +12,49 @@ t_kernel_scheduler* inicializar_kernel_scheduler(int argc, char* argv[])
     ks->logger                 = log_create("kernel_scheduler.log", "KERNEL_SCHEDULER", true, logLevelFromString(ks->log_level));
     ks->algoritmo_planificador = config_get_string_value(ks->config, "PLANIFICATION_ALGORITHM");
     ks->quantum                = config_get_int_value(ks->config, "RR_QUANTUM");
+    ks->algoritmos_por_cola = config_get_array_value(ks->config, "QUEUES_ALGORITHMS");
+
+    int cantidad = 0;
+    if (ks->algoritmos_por_cola != NULL) {
+        while(ks->algoritmos_por_cola[cantidad] != NULL) {
+            cantidad++;
+        }
+    }
+    ks->cantidad_colas = cantidad;
+
+    char* preemption_str = config_get_string_value(ks->config, "QUEUE_PREEMPTION");
+    ks->queue_preemption = (preemption_str != NULL && strcmp(preemption_str, "TRUE") == 0);
+
     return ks;
 }
 
 void verificar_kernel_scheduler(t_kernel_scheduler* ks)
 {
     log_info(ks->logger, "Kernel Scheduler Iniciado Correctamente");
-    log_info(ks->logger, "Nivel de lof: %s", ks->log_level);
+    log_info(ks->logger, "Nivel de log: %s", ks->log_level);
     log_info(ks->logger, "Puerto de Escucha: %s", ks->puerto_escucha);
     log_info(ks->logger, "Puerto de Kernel Memory: %s", ks->puerto_kernel_memory);
     log_info(ks->logger, "IP Kernel Memory: %s", ks->ip_kernel_memory);
     log_info(ks->logger, "Algoritmo de Planificación: %s", ks->algoritmo_planificador);
     log_info(ks->logger, "Quantum en milisegundos: %i", ks->quantum);
+    log_info(ks->logger, "Queue Preemption: %s", ks->queue_preemption ? "Activado" : "Desactivado");
+    log_info(ks->logger, "Cantidad de Colas Detectadas: %d", ks->cantidad_colas);
+    
+    for(int i = 0; i < ks->cantidad_colas; i++) {
+        log_info(ks->logger, " -> Nivel %d: Algoritmo %s", i, ks->algoritmos_por_cola[i]);
+    }
+}
+
+// Inicializa las colas CMN
+void inicializar_listas_cmn(t_kernel_scheduler* ks) 
+{
+    colas_multinivel = malloc(sizeof(t_list*) * ks->cantidad_colas);
+    
+    for (int i = 0; i < ks->cantidad_colas; i++) {
+        colas_multinivel[i] = list_create();
+    }
+    
+    pthread_mutex_init(&mutex_colas_multinivel, NULL);
 }
 
 // Espera clientes y les crea un hilo
@@ -678,19 +708,32 @@ void* planificador_corto_plazo(void* arg)
 
     while(1)
     {
-
+        // 1. Alguien entró a la cola_ready general
         sem_wait(&sem_procesos_en_ready);
+        
+        // --- LA MAGIA DEL EMBUDO ---
+        // Atrapamos los procesos y los ordenamos ANTES de buscar CPU
+        if(strcmp(ks->algoritmo_planificador, "CMN") == 0) 
+        {
+            enrutar_procesos_hacia_cmn(ks);
+        }
+
+        // 2. Esperamos a que haya una CPU libre (o a que se libere por el desalojo que mandamos)
         sem_wait(&sem_cpu_libre);
         
         t_pcb* pcb_a_ejecutar = NULL;
+        char* algoritmo_a_usar = NULL; 
 
-        if(strcmp(ks->algoritmo_planificador, "FIFO") == 0) 
+        // 3. SELECCIÓN DE PROCESO
+        if(strcmp(ks->algoritmo_planificador, "CMN") == 0) 
         {
-            pcb_a_ejecutar = obtener_siguiente_pcb_fifo(cola_ready, &mutex_cola_ready);
+            // Ahora extraer de CMN funciona perfecto porque el embudo ya los llenó
+            pcb_a_ejecutar = obtener_siguiente_pcb_cmn(ks, &algoritmo_a_usar);
         }
-        else if(strcmp(ks->algoritmo_planificador, "RR") == 0) 
+        else if(strcmp(ks->algoritmo_planificador, "FIFO") == 0 || strcmp(ks->algoritmo_planificador, "RR") == 0) 
         {
             pcb_a_ejecutar = obtener_siguiente_pcb_fifo(cola_ready, &mutex_cola_ready);
+            algoritmo_a_usar = ks->algoritmo_planificador;
         }
         else 
         {
@@ -698,17 +741,17 @@ void* planificador_corto_plazo(void* arg)
             continue;
         }
 
-        
-        if (pcb_a_ejecutar != NULL) 
+        // 4. DESPACHO Y QUANTUM
+        if (pcb_a_ejecutar != NULL && algoritmo_a_usar != NULL) 
         {
             t_cpu* cpu_asignada = despachar_pcb_a_cpu(pcb_a_ejecutar, ks);
             
-            if(strcmp(ks->algoritmo_planificador, "RR") == 0) 
+            if(strcmp(algoritmo_a_usar, "RR") == 0) 
             {
+                //log_info(ks->logger, "Proceso PID %d despachado (Algoritmo RR). Iniciando Quantum...", pcb_a_ejecutar->pid);
                 iniciar_hilo_quantum(pcb_a_ejecutar, cpu_asignada, ks);
             }
         }
-        
     }
     return NULL;
 }
@@ -867,6 +910,120 @@ t_pcb* buscar_pcb_por_pid(int pid)
     pthread_mutex_unlock(&mutex_lista_procesos_global);
     
     return pcb_encontrado;
+}
+
+// Obtiene PCB según algoritmo CMN
+t_pcb* obtener_siguiente_pcb_cmn(t_kernel_scheduler* ks, char** algoritmo_salida) 
+{
+    pthread_mutex_lock(&mutex_colas_multinivel);
+    t_pcb* pcb_a_ejecutar = NULL;
+    
+    for (int i = 0; i < ks->cantidad_colas; i++) {
+        
+        if (!list_is_empty(colas_multinivel[i])) { // Usa el array global
+            pcb_a_ejecutar = list_remove(colas_multinivel[i], 0);
+            *algoritmo_salida = ks->algoritmos_por_cola[i]; 
+            break; 
+        }
+    }
+    
+    pthread_mutex_unlock(&mutex_colas_multinivel);
+    return pcb_a_ejecutar;
+}
+
+// Mandar procesos a READY y evaluar Desalojo
+void agregar_a_ready(t_pcb* pcb_nuevo, t_kernel_scheduler* ks) 
+{
+    int nivel = pcb_nuevo->prioridad_actual;
+    
+    // 1. Encolamos
+    pthread_mutex_lock(&mutex_colas_multinivel);
+    list_add(colas_multinivel[nivel], pcb_nuevo); // Usa el array global
+    pthread_mutex_unlock(&mutex_colas_multinivel);
+
+    sem_post(&sem_procesos_en_ready);
+
+    // 2. Lógica de Desalojo (Preemption)
+    if (strcmp(ks->algoritmo_planificador, "CMN") == 0 && ks->queue_preemption) 
+    {
+        pthread_mutex_lock(&mutex_lista_cpu);
+        
+        for (int i = 0; i < list_size(lista_cpu); i++) {
+            t_cpu* cpu_aux = list_get(lista_cpu, i);
+            
+            if (cpu_aux->pcb_actual != NULL) {
+                
+                pthread_mutex_lock(&(cpu_aux->pcb_actual->mutex_pcb));
+                int prio_corriendo = cpu_aux->pcb_actual->prioridad_actual;
+                pthread_mutex_unlock(&(cpu_aux->pcb_actual->mutex_pcb));
+
+                if (nivel < prio_corriendo) {
+                    log_info(ks->logger, "Desalojo: PID %d (Prio %d) interrumpe a PID %d (Prio %d)", 
+                             pcb_nuevo->pid, nivel, cpu_aux->pcb_actual->pid, prio_corriendo);
+                    
+                    // Empaquetamos la interrupción y la mandamos a esa CPU
+                    t_paquete* p = crear_paquete(INTERRUPCION);
+                    agregar_a_paquete(p, &cpu_aux->pcb_actual->pid, sizeof(int));
+                    enviar_paquete(p, cpu_aux->socket);
+                    eliminar_paquete(p);
+                    
+                    break;
+                }
+            }
+        }
+        pthread_mutex_unlock(&mutex_lista_cpu);
+    }
+}
+
+// Pasar de Cola_ready a las colas de CMN
+void enrutar_procesos_hacia_cmn(t_kernel_scheduler* ks) 
+{
+    pthread_mutex_lock(&mutex_cola_ready);
+
+    // Drenamos todo lo que haya caído en la cola vieja
+    while (!list_is_empty(cola_ready)) {
+        
+        t_pcb* pcb_nuevo = list_remove(cola_ready, 0);
+        int nivel = pcb_nuevo->prioridad_actual;
+
+        // 1. Lo mandamos a su sub-cola correspondiente
+        pthread_mutex_lock(&mutex_colas_multinivel);
+        list_add(colas_multinivel[nivel], pcb_nuevo);
+        pthread_mutex_unlock(&mutex_colas_multinivel);
+
+        // 2. Evaluamos Desalojo (Solo si la CPU está ocupada y hay preemption)
+        if (ks->queue_preemption) {
+            
+            pthread_mutex_lock(&mutex_lista_cpu);
+            
+            for (int i = 0; i < list_size(lista_cpu); i++) {
+                t_cpu* cpu_aux = list_get(lista_cpu, i);
+                
+                if (cpu_aux->pcb_actual != NULL) {
+                    
+                    pthread_mutex_lock(&(cpu_aux->pcb_actual->mutex_pcb));
+                    int prio_corriendo = cpu_aux->pcb_actual->prioridad_actual;
+                    pthread_mutex_unlock(&(cpu_aux->pcb_actual->mutex_pcb));
+
+                    if (nivel < prio_corriendo) {
+                        log_info(ks->logger, "## (%d) Prioridad: %d - Desalojado por cola más prioritaria por el proceso %d con prioridad %d", 
+                                 cpu_aux->pcb_actual->pid, prio_corriendo, pcb_nuevo->pid, nivel);
+                        
+                        // Gatillamos la interrupción
+                        t_paquete* p = crear_paquete(INTERRUPCION);
+                        agregar_a_paquete(p, &cpu_aux->pcb_actual->pid, sizeof(int));
+                        enviar_paquete(p, cpu_aux->socket);
+                        eliminar_paquete(p);
+                        
+                        break; // Cortamos, ya mandamos el desalojo a esta CPU
+                    }
+                }
+            }
+            pthread_mutex_unlock(&mutex_lista_cpu);
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_cola_ready);
 }
 
 // Buscar mutex por nombre

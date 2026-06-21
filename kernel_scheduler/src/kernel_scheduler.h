@@ -38,6 +38,9 @@ extern pthread_mutex_t mutex_lista_procesos_global;
 extern t_list* lista_interfaces_io;
 extern pthread_mutex_t mutex_lista_interfaces_io;
 
+extern t_list** colas_multinivel; 
+extern pthread_mutex_t mutex_colas_multinivel;
+
 // ***ESTRUCTURAS***
 typedef struct {
     t_log*    logger;         
@@ -50,6 +53,9 @@ typedef struct {
     int       socket_kernel_memory; 
     char*     algoritmo_planificador; 
     int       quantum;
+    char**    algoritmos_por_cola;
+    int       cantidad_colas;
+    bool      queue_preemption;
 } t_kernel_scheduler;
 
 typedef struct {
@@ -148,6 +154,10 @@ void crear_mutex(char* nombre_mutex, t_kernel_scheduler* ks);
 t_interfaz_io* buscar_interfaz_por_nombre(char* nombre);
 void solicitar_io(char* nombre_interfaz, t_pcb* pcb_solicitante, t_paquete* parametros, t_kernel_scheduler* ks);
 void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks);
+void inicializar_listas_cmn(t_kernel_scheduler* ks);
+t_pcb* obtener_siguiente_pcb_cmn(t_kernel_scheduler* ks, char** algoritmo_salida);
+void agregar_a_ready(t_pcb* pcb_nuevo, t_kernel_scheduler* ks);
+void enrutar_procesos_hacia_cmn(t_kernel_scheduler* ks);
 
 
 
