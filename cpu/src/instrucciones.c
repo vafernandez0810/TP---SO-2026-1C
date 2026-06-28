@@ -254,12 +254,13 @@ void op_init_proc(t_cpu* cpu, Instruccion* inst){
     t_paquete* paquete = crear_paquete(INIT_PROC);
     agregar_a_paquete(paquete , nombre, strlen(nombre)+1);
     agregar_a_paquete(paquete , &prioridad,sizeof(int) );
-    enviar_paquete(paquete, cpu->socket_scheduler);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
     // notificar_desalojo(cpu, INIT_PROC);
     cpu->ejecutando = false;
+    enviar_paquete(paquete, cpu->socket_scheduler);
+    
 }
 void op_exit(t_cpu* cpu, Instruccion* inst)
 {

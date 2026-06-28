@@ -282,10 +282,30 @@ void atender_cpu(t_atender_cliente_args* args)
 
             case INIT_PROC:
             {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                log_info(ks->logger,"## (%d) Solicitó syscall: INIT_PROC",pcb_actual->pid);
+
                 char* path_script = list_get(paquete, 1);
                 int prioridad = *(int*)list_get(paquete, 2);
 
                 crear_proceso_nuevo(path_script, prioridad, ks);
+
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                sem_post(&sem_cpu_libre);
+
+        
+                pthread_mutex_lock(&mutex_cola_ready);
+                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
+                pcb_actual->estado = ESTADO_READY;
+                list_add(cola_ready, pcb_actual);
+                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
+                pthread_mutex_unlock(&mutex_cola_ready);
+                
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
+                sem_post(&sem_procesos_en_ready);
 
                 break;
             }
