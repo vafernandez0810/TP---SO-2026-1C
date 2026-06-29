@@ -294,7 +294,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
-                sem_post(&sem_cpu_libre);
 
         
                 pthread_mutex_lock(&mutex_cola_ready);
@@ -306,6 +305,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
                 sem_post(&sem_procesos_en_ready);
+                sem_post(&sem_cpu_libre);
 
                 break;
             }
@@ -367,8 +367,8 @@ void atender_cpu(t_atender_cliente_args* args)
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_desalojado->pid);
 
                
-                sem_post(&sem_cpu_libre);           
                 sem_post(&sem_procesos_en_ready);  
+                sem_post(&sem_cpu_libre);           
 
                 break;
             }
@@ -394,7 +394,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
-                sem_post(&sem_cpu_libre);
 
                 // 4. Como crear un mutex no bloquea, el proceso vuelve a READY directo acá
                 pthread_mutex_lock(&mutex_cola_ready);
@@ -406,6 +405,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
                 sem_post(&sem_procesos_en_ready);
+                sem_post(&sem_cpu_libre);
 
                 break;
             }
@@ -427,11 +427,12 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
-                sem_post(&sem_cpu_libre);
 
                 // 2. Derivamos la lógica a la función acorazada que armamos antes.
                 // Esta función se encarga por sí sola de mandar el PCB a READY o a BLOCKED.
                 tomar_mutex(nombre_mutex, pcb_actual, ks);
+
+                sem_post(&sem_cpu_libre);
 
                 break;
             }
@@ -453,11 +454,11 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
-                sem_post(&sem_cpu_libre);
 
                 // 2. Derivamos la lógica. La función ya se encarga de mandar al liberador 
                 // de vuelta a READY y de despertar al próximo dueño si lo hubiera.
                 liberar_mutex(nombre_mutex, pcb_actual, ks);
+                sem_post(&sem_cpu_libre);
 
                 break;
             }
@@ -728,26 +729,17 @@ void* planificador_corto_plazo(void* arg)
 
     while(1)
     {
-        // 1. Alguien entró a la cola_ready general
-        sem_wait(&sem_procesos_en_ready);
-        
-        // --- LA MAGIA DEL EMBUDO ---
-        // Atrapamos los procesos y los ordenamos ANTES de buscar CPU
-        if(strcmp(ks->algoritmo_planificador, "CMN") == 0) 
-        {
-            enrutar_procesos_hacia_cmn(ks);
-        }
-
-        // 2. Esperamos a que haya una CPU libre (o a que se libere por el desalojo que mandamos)
+        // 1. PRIMERO aseguramos que tengamos ambos recursos: CPU disponible Y Procesos en espera
         sem_wait(&sem_cpu_libre);
+        sem_wait(&sem_procesos_en_ready);
         
         t_pcb* pcb_a_ejecutar = NULL;
         char* algoritmo_a_usar = NULL; 
 
-        // 3. SELECCIÓN DE PROCESO
+        // 2. ENRUTAMOS inmediatamente después de tener los recursos, antes de elegir
         if(strcmp(ks->algoritmo_planificador, "CMN") == 0) 
         {
-            // Ahora extraer de CMN funciona perfecto porque el embudo ya los llenó
+            enrutar_procesos_hacia_cmn(ks);
             pcb_a_ejecutar = obtener_siguiente_pcb_cmn(ks, &algoritmo_a_usar);
         }
         else if(strcmp(ks->algoritmo_planificador, "FIFO") == 0 || strcmp(ks->algoritmo_planificador, "RR") == 0) 
@@ -755,22 +747,20 @@ void* planificador_corto_plazo(void* arg)
             pcb_a_ejecutar = obtener_siguiente_pcb_fifo(cola_ready, &mutex_cola_ready);
             algoritmo_a_usar = ks->algoritmo_planificador;
         }
-        else 
+
+        // 3. VALIDACIÓN DE SEGURIDAD (Si el enrutamiento falló o quedó vacío)
+        if (pcb_a_ejecutar == NULL) 
         {
-            log_error(ks->logger, "Algoritmo de planificación desconocido");
-            continue;
+            sem_post(&sem_cpu_libre); // Devolvemos el recurso si no pudimos usarlo
+            continue; 
         }
 
-        // 4. DESPACHO Y QUANTUM
-        if (pcb_a_ejecutar != NULL && algoritmo_a_usar != NULL) 
+        // 4. DESPACHO
+        t_cpu* cpu_asignada = despachar_pcb_a_cpu(pcb_a_ejecutar, ks);
+        
+        if(strcmp(algoritmo_a_usar, "RR") == 0) 
         {
-            t_cpu* cpu_asignada = despachar_pcb_a_cpu(pcb_a_ejecutar, ks);
-            
-            if(strcmp(algoritmo_a_usar, "RR") == 0) 
-            {
-                //log_info(ks->logger, "Proceso PID %d despachado (Algoritmo RR). Iniciando Quantum...", pcb_a_ejecutar->pid);
-                iniciar_hilo_quantum(pcb_a_ejecutar, cpu_asignada, ks);
-            }
+            iniciar_hilo_quantum(pcb_a_ejecutar, cpu_asignada, ks);
         }
     }
     return NULL;
