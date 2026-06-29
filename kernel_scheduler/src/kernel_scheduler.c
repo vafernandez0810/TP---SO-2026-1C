@@ -563,6 +563,124 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 break;
             }
+
+            case MEM_ALLOC:
+            {  
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                log_info(ks->logger,"## (%d) Solicitó syscall: MEM_ALLOC", pcb_actual->pid);
+
+                // 1. CORRECCIÓN DE EXTRACCIÓN: Obtenemos los valores como int
+                int id_segmento = *(int*)list_get(paquete, 1);
+                int tamanio = *(int*)list_get(paquete, 2);
+
+                // 2. CORRECCIÓN DE EMPAQUETADO: Pasamos la dirección (&) de las variables
+                t_paquete* datos = crear_paquete(MEM_ALLOC);
+                agregar_a_paquete(datos, &id_segmento, sizeof(int));
+                agregar_a_paquete(datos, &tamanio, sizeof(int));
+
+                pthread_mutex_lock(&mutex_comunicacion_memory);
+
+                // 3. ATENCIÓN: Asegurate de usar el SOCKET, no el puerto. 
+                // ks->socket_kernel_memory es el valor correcto.
+                enviar_paquete(datos, ks->socket_kernel_memory);
+                eliminar_paquete(datos); // Importante: limpiar el paquete enviado
+                
+                t_list* respuesta = recibir_paquete(ks->socket_kernel_memory);
+
+                // 4. CORRECCIÓN DE LÓGICA: codOp se recibe de la 'respuesta', no del 'paquete' original
+                int codOp = *(int*)list_get(respuesta, 0);
+
+                if(codOp != KM_SCALL_OK){
+                    log_error(ks->logger, "Error en MEM_ALLOC desde Kernel Memory");
+                    list_destroy_and_destroy_elements(respuesta, free); // Limpiamos memoria
+                    pthread_mutex_unlock(&mutex_comunicacion_memory);
+                    break; // Cambiamos return por break para no salir del thread
+                }
+
+                // Si todo salió bien, limpiamos la respuesta
+                list_destroy_and_destroy_elements(respuesta, free);
+                pthread_mutex_unlock(&mutex_comunicacion_memory);
+
+                // 5. LIBERACIÓN Y READY (usando tu función universal)
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+        
+                pthread_mutex_lock(&mutex_cola_ready);
+                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
+                pcb_actual->estado = ESTADO_READY;
+                list_add(cola_ready, pcb_actual);
+                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
+                pthread_mutex_unlock(&mutex_cola_ready);
+                
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
+                
+                sem_post(&sem_procesos_en_ready);
+                sem_post(&sem_cpu_libre);
+                
+                break;
+            }
+
+            case MEM_FREE:
+            {  
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+
+                log_info(ks->logger,"## (%d) Solicitó syscall: MEM_FREE", pcb_actual->pid);
+
+                // 1. Extraemos el ID del segmento que nos mandó la CPU
+                int id_segmento = *(int*)list_get(paquete, 1);
+
+                // 2. Armamos el paquete para mandarle a Kernel Memory
+                t_paquete* datos = crear_paquete(MEM_FREE);
+                
+                // Le mandamos el PID (Memory suele necesitar saber de quién es el segmento) y el ID
+                agregar_a_paquete(datos, &pcb_actual->pid, sizeof(int)); 
+                agregar_a_paquete(datos, &id_segmento, sizeof(int));
+
+                // 3. Enviamos y esperamos respuesta
+                pthread_mutex_lock(&mutex_comunicacion_memory);
+
+                enviar_paquete(datos, ks->socket_kernel_memory);
+                eliminar_paquete(datos); // Limpiamos la memoria del paquete enviado
+                
+                t_list* respuesta = recibir_paquete(ks->socket_kernel_memory);
+                int codOp = *(int*)list_get(respuesta, 0);
+
+                if(codOp != KM_SCALL_OK){
+                    log_error(ks->logger, "Error al hacer MEM_FREE en Kernel Memory");
+                    list_destroy_and_destroy_elements(respuesta, free);
+                    pthread_mutex_unlock(&mutex_comunicacion_memory);
+                    break;
+                }
+
+                list_destroy_and_destroy_elements(respuesta, free);
+                pthread_mutex_unlock(&mutex_comunicacion_memory);
+
+                // 4. EL BLOQUE MANUAL QUE PEDISTE PARA ENCOLAR
+                // (Ordenado para evitar el bug de concurrencia)
+
+                // A. Primero lo aseguramos en la cola de listos
+                pthread_mutex_lock(&mutex_cola_ready);
+                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
+                pcb_actual->estado = ESTADO_READY;
+                list_add(cola_ready, pcb_actual);
+                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
+                pthread_mutex_unlock(&mutex_cola_ready);
+                
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
+                
+                // B. Segundo, liberamos la CPU físicamente
+                pthread_mutex_lock(&mutex_lista_cpu);
+                nuevo_cpu->pcb_actual = NULL;
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                
+                // C. Tercero, damos los avisos a los semáforos
+                sem_post(&sem_procesos_en_ready);
+                sem_post(&sem_cpu_libre);
+
+                break;
+            }
            
             default:
             {

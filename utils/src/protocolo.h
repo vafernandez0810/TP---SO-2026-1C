@@ -91,6 +91,7 @@ typedef enum
     KM_CONTEXT_OK,
     KM_MEM_DISPO,
     KM_BSOD,
+    KM_SCALL_OK,
 
     //MS
     MS_READ,
