@@ -14,20 +14,17 @@ int main(int argc, char* argv[])
     verificar_cpu(cpu);
 
     // Conectar al Scheduler
-    cpu->socket_scheduler = iniciarlizarConexion(cpu->ipScheduler, cpu->puertoScheduler, "modulo scheduler",CPU_KS_HANDSHAKE, cpu->logger);
-    t_paquete* paqueteID = crear_paquete(CPU_ID);
-    agregar_a_paquete(paqueteID,&(cpu->idCpu), sizeof(int));
-    enviar_paquete(paqueteID, cpu->socket_scheduler);
-    eliminar_paquete(paqueteID);
-    log_info(cpu->logger, "ID enviado de la cpu enviado ");
+    cpu->socket_scheduler = iniciarlizarConexion(cpu->ipScheduler, cpu->puertoScheduler, "modulo scheduler",CPU_KS_HANDSHAKE, cpu);
+    
 
 
     // Conectar a KernelMemory
-    cpu->socket_kernel_memory = iniciarlizarConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, "modulo Memory",CPU_KM_HANDSHAKE, cpu->logger);
-
+    cpu->socket_kernel_memory = iniciarlizarConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, "modulo Memory",CPU_KM_HANDSHAKE, cpu);
+  
 
 
     // conectar con memory stick
+    cpu->socket_memory = iniciarlizarConexion(cpu->ipMemory, cpu->puertoMemory, "Memory stick",CPU_MS_HANDSHAKE, cpu);
 
 
 

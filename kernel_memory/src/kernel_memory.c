@@ -25,8 +25,6 @@ char* leer_archivo(char* path)
     return contenido;
 }
 
-
-
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
 {
     t_kernel_memory* km = malloc(sizeof(t_kernel_memory));
@@ -180,6 +178,14 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
             case KM_WRITE_MEM:
                 log_info(km->logger, "KM_WRITE_MEM recibido (ks)");
                 manejar_write_mem(km, socket_cliente, paquete);
+                break;
+            case MEM_ALLOC:
+                log_info(km->logger, "KM_MEM_ALLOC recibido (ks)");
+                manejar_mem_alloc(km, socket_cliente, paquete);
+                break;
+            case MEM_FREE:
+                log_info(km->logger, "KM_MEM_FREE recibido (ks)");
+                manejar_mem_free(km, socket_cliente, paquete);
                 break;
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
@@ -372,8 +378,7 @@ void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t ta
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
-    //falta incorporar el ID del cpu
-    log_info(km->logger, "## CPU <ID CPU> Conectada");
+
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
@@ -384,6 +389,12 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
+            //TODO recibir el CPU
+            //case CPU_ID:
+              //  int id_recibido = *(int*)list_get(paquete, 1);
+                //list_destroy_and_destroy_elements(paquete, free);
+                //log_info(km->logger, "## CPU %d Conectada", id_recibido);
+                //break;
             case CPU_KM_REQUEST:
                 log_info(km->logger, "CPU_KM_REQUEST recibido");
                 break;
@@ -407,7 +418,6 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 log_info(km->logger, "KM_WRITE_MEM recibido (cpu)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
-            //TODO agregar case mem alloc mem free
             default:
                 log_info(km->logger, "CPU opcode desconocido: %d", codOp);
                 break;
@@ -557,6 +567,7 @@ void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
         void* lectura_parcial = leer_de_ms(km, ms, direccion_local, lectura);
         if(lectura_parcial == NULL){
             free(resultado);
+            log_error(km->logger, "Error al leer del Memory Stick");
             t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas específico
             enviar_paquete(error, socket_cliente);
             eliminar_paquete(error);
@@ -651,7 +662,6 @@ void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete)
     t_paquete *resp = crear_paquete(KM_OK);//considerar usar un copOp de error, hablar con marcus
     enviar_paquete(resp, socket_cliente);
     eliminar_paquete(resp);
-
 
 }
 
@@ -787,31 +797,32 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         return;
     }
 
-    pthread_mutex_lock(&km->mutex_memoria_total);
-    pthread_mutex_lock(&km->mutex_procesos);
-
     t_hueco hueco = buscar_hueco(km, tamanio);
 
+    //pthread_mutex_lock(&km->mutex_memoria_total);//GENERA DEADLOCK
+    //pthread_mutex_lock(&km->mutex_procesos);//Para generar atomicidad pensar si tomar mutex aca o en buscar hueco
+
     if(hueco.resultado == HUECO_ENCONTRADO){
+        pthread_mutex_lock(&km->mutex_procesos);
         t_proceso_km* proceso = buscar_proceso(km, pid);
         if (proceso == NULL){
             pthread_mutex_unlock(&km->mutex_procesos);
-            pthread_mutex_unlock(&km->mutex_memoria_total);
             log_error(km->logger, "PID %d no encontrado al crear segmento", pid);
             t_paquete* error = crear_paquete(KM_ERROR);//TODO pensar otro codOp especifico
             enviar_paquete(error, socket_cliente);
             eliminar_paquete(error);
             return;
         }
-
+        
         t_segmento_km* nuevo_seg = malloc(sizeof(t_segmento_km));
         nuevo_seg-> id_segmento = id_segmento;
         nuevo_seg-> base = hueco.base;
         nuevo_seg-> limite = hueco.base + tamanio;
         list_add(proceso->tabla_segmentos, nuevo_seg);
+        pthread_mutex_unlock(&km->mutex_procesos);
     }
-    pthread_mutex_unlock(&km->mutex_procesos);
-    pthread_mutex_unlock(&km->mutex_memoria_total);
+    //pthread_mutex_unlock(&km->mutex_procesos);
+    //pthread_mutex_unlock(&km->mutex_memoria_total);
 
     switch(hueco.resultado){
         case HUECO_ENCONTRADO:

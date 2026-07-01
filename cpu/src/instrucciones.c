@@ -166,18 +166,19 @@ void op_mov_out(t_cpu* cpu, Instruccion* inst)
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
-{
-    int64_t tam = leer_registro(cpu, inst->val1);
-    if (tam < 0) tam = atoi(inst->val1);
+{   
+    int id_seg = atoi(inst->val1);
+    int64_t tam = leer_registro(cpu, inst->val2);
+    if (tam < 0) tam = atoi(inst->val2);
+    int tamanio = (int)tam;
 
     t_paquete* p = crear_paquete(MEM_ALLOC);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t t32 = (uint32_t)tam;
-    agregar_a_paquete(p, &t32, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
+    agregar_a_paquete(p, &id_seg, sizeof(int));
+    agregar_a_paquete(p, &tamanio, sizeof(int));
+    enviar_paquete(p, cpu->socket_scheduler);//va al scheduler no al memory
     eliminar_paquete(p);
 
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    t_list* resp = recibir_paquete(cpu->socket_scheduler);
     if (resp) {
         uint32_t dir = *(uint32_t*) list_get(resp, 1);
         escribir_registro(cpu, inst->val2, dir);
@@ -186,6 +187,28 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
     cpu->contexto->pc++;
 }
 
+/*
+void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
+{
+    int     id_seg  = atoi(inst->val1);
+    int64_t tam_raw = leer_registro(cpu, inst->val2);
+    if (tam_raw < 0) tam_raw = atoi(inst->val2);
+    int tamanio = (int)tam_raw;
+
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(MEM_ALLOC);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, &id_seg,           sizeof(int));
+    agregar_a_paquete(p, &tamanio,          sizeof(int));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_ALLOC", cpu->pid_proceso);
+}*/
+/*
 void op_mem_free(t_cpu* cpu, Instruccion* inst)
 {
     int64_t dir = leer_registro(cpu, inst->val1);
@@ -198,6 +221,23 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
     enviar_paquete(p, cpu->socket_kernel_memory);
     eliminar_paquete(p);
     cpu->contexto->pc++;
+}
+*/
+void op_mem_free(t_cpu* cpu, Instruccion* inst)
+{
+    int id_seg = atoi(inst->val1);
+
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(MEM_FREE);
+    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(p, &id_seg,           sizeof(int));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_FREE", cpu->pid_proceso);
 }
 
 //Syscalls — guardan contexto y desalojan
@@ -243,6 +283,25 @@ void op_exit(t_cpu* cpu, Instruccion* inst)
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
     notificar_desalojo(cpu, MOTIVO_EXIT);
+
+    cpu->ejecutando = false;
+}
+
+void op_init_proc(t_cpu* cpu, Instruccion* inst)
+{
+    char* path = inst->val1;
+    int prioridad = atoi(inst->val2);
+
+    log_info(cpu->logger, "## PID: %d - INIT_PROC %s prioridad %d", cpu->pid_proceso, path, prioridad);
+
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(INIT_PROC);
+    agregar_a_paquete(p, path, strlen(path) + 1);
+    agregar_a_paquete(p, &prioridad, sizeof(int));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
 
     cpu->ejecutando = false;
 }
