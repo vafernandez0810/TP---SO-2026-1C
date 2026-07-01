@@ -563,7 +563,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 break;
             }
-
+            
             case MEM_ALLOC:
             {  
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
@@ -623,7 +623,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 //falta devolver a cpu el proceso
                 break;
             }
-
+            
             case MEM_FREE:
             {  
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
@@ -683,7 +683,153 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 break;
             }
-           
+            
+            /*
+            case MEM_ALLOC:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó MEM_ALLOC pero CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                log_info(ks->logger, "## (%d) Solicitó syscall: MEM_ALLOC", pcb_actual->pid);
+
+                // El paquete que llega desde CPU: [MEM_ALLOC, pid, id_seg, tamanio]
+                // (el pid ya viene desde la CPU pero lo sobreescribimos con el del PCB
+                //  para consistencia y seguridad)
+                int id_segmento = *(int*)list_get(paquete, 1);
+                int tamanio     = *(int*)list_get(paquete, 2);
+
+                // Reenviar a KM: [MEM_ALLOC, pid, id_seg, tamanio]
+                t_paquete* req_km = crear_paquete(MEM_ALLOC);
+                agregar_a_paquete(req_km, &pcb_actual->pid, sizeof(int));
+                agregar_a_paquete(req_km, &id_segmento,     sizeof(int));
+                agregar_a_paquete(req_km, &tamanio,         sizeof(int));
+
+                pthread_mutex_lock(&mutex_comunicacion_memory);
+                enviar_paquete(req_km, ks->socket_kernel_memory);
+                eliminar_paquete(req_km);
+
+                t_list* respuesta = recibir_paquete(ks->socket_kernel_memory);
+                if (respuesta == NULL) {
+                    pthread_mutex_unlock(&mutex_comunicacion_memory);
+                    log_error(ks->logger, "KM se desconectó durante MEM_ALLOC");
+                    break;
+                }
+                int codOp_km = *(int*)list_get(respuesta, 0);
+                list_destroy_and_destroy_elements(respuesta, free);
+                pthread_mutex_unlock(&mutex_comunicacion_memory);
+
+                if (codOp_km == KM_COMPACTAR) {
+                    // TODO CP Final: desalojar todas las CPUs, esperar compactación,
+                    // replanificar. Por ahora logueamos y dejamos el proceso bloqueado.
+                    log_info(ks->logger, "## Inicio de compactación");
+                    // (stub: el proceso queda sin CPU hasta implementar compactación)
+                    pthread_mutex_lock(&mutex_lista_cpu);
+                    nuevo_cpu->pcb_actual = NULL;
+                    pthread_mutex_unlock(&mutex_lista_cpu);
+                    sem_post(&sem_cpu_libre);
+                    break;
+                }
+
+                if (codOp_km != KM_OK) {
+                    log_error(ks->logger, "## (%d) MEM_ALLOC error en KM (codOp=%d)",
+                              pcb_actual->pid, codOp_km);
+                    // Devolver proceso a ready para que pueda terminar / manejar el error
+                    pthread_mutex_lock(&mutex_lista_cpu);
+                    nuevo_cpu->pcb_actual = NULL;
+                    pthread_mutex_unlock(&mutex_lista_cpu);
+
+                    pthread_mutex_lock(&mutex_cola_ready);
+                    pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                    pcb_actual->estado = ESTADO_READY;
+                    list_add(cola_ready, pcb_actual);
+                    pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+                    pthread_mutex_unlock(&mutex_cola_ready);
+
+                    sem_post(&sem_procesos_en_ready);
+                    sem_post(&sem_cpu_libre);
+                    break;
+                }
+
+                // KM_OK: reenviar el proceso a la MISMA CPU que hizo la syscall.
+                // No tocamos nuevo_cpu->pcb_actual ni sem_cpu_libre porque la CPU
+                // sigue siendo "dueña" de ese proceso.
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXEC (MEM_ALLOC OK)",
+                         pcb_actual->pid);
+
+                t_paquete* exec = crear_paquete(EXEC_PROCESS);
+                agregar_a_paquete(exec, &pcb_actual->pid, sizeof(int));
+                enviar_paquete(exec, nuevo_cpu->socket);
+                eliminar_paquete(exec);
+
+                break;
+            }
+
+            case MEM_FREE:
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+                if (pcb_actual == NULL) {
+                    log_error(ks->logger, "Llegó MEM_FREE pero CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    break;
+                }
+
+                log_info(ks->logger, "## (%d) Solicitó syscall: MEM_FREE", pcb_actual->pid);
+
+                // El paquete que llega desde CPU: [MEM_FREE, pid, id_seg]
+                int id_segmento = *(int*)list_get(paquete, 2);
+
+                // Reenviar a KM: [MEM_FREE, pid, id_seg]
+                t_paquete* req_km = crear_paquete(MEM_FREE);
+                agregar_a_paquete(req_km, &pcb_actual->pid, sizeof(int));
+                agregar_a_paquete(req_km, &id_segmento,     sizeof(int));
+
+                pthread_mutex_lock(&mutex_comunicacion_memory);
+                enviar_paquete(req_km, ks->socket_kernel_memory);
+                eliminar_paquete(req_km);
+
+                t_list* respuesta = recibir_paquete(ks->socket_kernel_memory);
+                if (respuesta == NULL) {
+                    pthread_mutex_unlock(&mutex_comunicacion_memory);
+                    log_error(ks->logger, "KM se desconectó durante MEM_FREE");
+                    break;
+                }
+                int codOp_km = *(int*)list_get(respuesta, 0);
+                list_destroy_and_destroy_elements(respuesta, free);
+                pthread_mutex_unlock(&mutex_comunicacion_memory);
+
+                if (codOp_km != KM_OK) {
+                    log_error(ks->logger, "## (%d) MEM_FREE error en KM (codOp=%d)",
+                              pcb_actual->pid, codOp_km);
+                    pthread_mutex_lock(&mutex_lista_cpu);
+                    nuevo_cpu->pcb_actual = NULL;
+                    pthread_mutex_unlock(&mutex_lista_cpu);
+
+                    pthread_mutex_lock(&mutex_cola_ready);
+                    pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                    pcb_actual->estado = ESTADO_READY;
+                    list_add(cola_ready, pcb_actual);
+                    pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+                    pthread_mutex_unlock(&mutex_cola_ready);
+
+                    sem_post(&sem_procesos_en_ready);
+                    sem_post(&sem_cpu_libre);
+                    break;
+                }
+
+                // KM_OK: reenviar el proceso a la MISMA CPU
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXEC (MEM_FREE OK)",
+                         pcb_actual->pid);
+
+                t_paquete* exec = crear_paquete(EXEC_PROCESS);
+                agregar_a_paquete(exec, &pcb_actual->pid, sizeof(int));
+                enviar_paquete(exec, nuevo_cpu->socket);
+                eliminar_paquete(exec);
+
+                break;
+            }
+            */
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);

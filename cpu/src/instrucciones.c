@@ -171,6 +171,9 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
     int64_t tam = leer_registro(cpu, inst->val2);
     if (tam < 0) tam = atoi(inst->val2);
     int tamanio = (int)tam;
+    
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
 
     t_paquete* p = crear_paquete(MEM_ALLOC);
     agregar_a_paquete(p, &id_seg, sizeof(int));
@@ -178,61 +181,26 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
     enviar_paquete(p, cpu->socket_scheduler);//va al scheduler no al memory
     eliminar_paquete(p);
 
-    t_list* resp = recibir_paquete(cpu->socket_scheduler);
-    if (resp) {
-        uint32_t dir = *(uint32_t*) list_get(resp, 1);
-        escribir_registro(cpu, inst->val2, dir);
-        list_destroy_and_destroy_elements(resp, free);
-    }
-    cpu->contexto->pc++;
-}
-
-/*
-void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
-{
-    int     id_seg  = atoi(inst->val1);
-    int64_t tam_raw = leer_registro(cpu, inst->val2);
-    if (tam_raw < 0) tam_raw = atoi(inst->val2);
-    int tamanio = (int)tam_raw;
-
-    cpu->contexto->pc++;
-    enviar_contexto_a_km(cpu);
-
-    t_paquete* p = crear_paquete(MEM_ALLOC);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, &id_seg,           sizeof(int));
-    agregar_a_paquete(p, &tamanio,          sizeof(int));
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-
+    //t_list* resp = recibir_paquete(cpu->socket_scheduler);
+    //if (resp) {
+    //    uint32_t dir = *(uint32_t*) list_get(resp, 1);
+    //    escribir_registro(cpu, inst->val2, dir);
+    //    list_destroy_and_destroy_elements(resp, free);
+    //}
     cpu->ejecutando = false;
     log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_ALLOC", cpu->pid_proceso);
-}*/
-/*
-void op_mem_free(t_cpu* cpu, Instruccion* inst)
-{
-    int64_t dir = leer_registro(cpu, inst->val1);
-    if (dir < 0) dir = atoi(inst->val1);
-
-    t_paquete* p = crear_paquete(MEM_FREE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d32 = (uint32_t)dir;
-    agregar_a_paquete(p, &d32, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
-    cpu->contexto->pc++;
 }
-*/
+
+
 void op_mem_free(t_cpu* cpu, Instruccion* inst)
 {
     int id_seg = atoi(inst->val1);
-
+    
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
     t_paquete* p = crear_paquete(MEM_FREE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, &id_seg,           sizeof(int));
+    agregar_a_paquete(p, &id_seg, sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
