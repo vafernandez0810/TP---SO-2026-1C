@@ -45,6 +45,7 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     cpu->idCpu              = atoi(argv[2]);
 
     cpu->contexto              = NULL;
+    cpu->tabla_segmentos = NULL;
     cpu->pid_proceso           = -1;
     cpu->ejecutando            = false;
 
@@ -214,9 +215,11 @@ void* hilo_ciclo_cpu(void* arg)
             list_destroy_and_destroy_elements(resp, free);
             break;
         }
-
+        /*
         if (cpu->contexto != NULL) free(cpu->contexto);
+        
         t_contexto_ejecucion* ctx= deserializar_contexto(list_get(resp, 1)); 
+        list_destroy_and_destroy_elements(resp, free);
         cpu->contexto = ctx->contexto;
         cpu->tabla_segmentos = list_create();
         for (int i = 0; i < ctx->cantidad_segmentos; i++) {
@@ -224,8 +227,26 @@ void* hilo_ciclo_cpu(void* arg)
             *seg = ctx->segmentos[i];
             list_add(cpu->tabla_segmentos, seg);
         } 
+        */
+        t_contexto_ejecucion* ctx_ejec = deserializar_contexto(list_get(resp, 1));
         list_destroy_and_destroy_elements(resp, free);
 
+        if (cpu->contexto != NULL) free(cpu->contexto);
+        cpu->contexto = ctx_ejec->contexto;
+
+        if (cpu->tabla_segmentos != NULL)
+            list_destroy_and_destroy_elements(cpu->tabla_segmentos, free);
+        cpu->tabla_segmentos = list_create();
+
+        for (int i = 0; i < ctx_ejec->cantidad_segmentos; i++) {
+            t_segmento_serializable* seg = malloc(sizeof(t_segmento_serializable));
+            *seg = ctx_ejec->segmentos[i];
+            list_add(cpu->tabla_segmentos, seg);
+        }
+
+        free(ctx_ejec->segmentos);
+        free(ctx_ejec);
+        
         log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d", cpu->contexto->pc);
 
         // ── Ciclo de instrucción ──────────────────────────────
@@ -264,10 +285,12 @@ void* hilo_ciclo_cpu(void* arg)
         cpu->pid_interrumpido = -1;
         pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
+        
         if (cpu->contexto != NULL) {
             free(cpu->contexto);
             cpu->contexto = NULL;
         }
+        
     }
 
     return NULL;
@@ -301,7 +324,6 @@ void atender_interrupciones(t_cpu* cpu){
     }
 
 }
-
 
 Instruccion fetch(t_cpu* cpu)
 {
@@ -350,10 +372,6 @@ Instruccion fetch(t_cpu* cpu)
     return inst;
 }
 
-
-
-
-
 void decode_execute(t_cpu* cpu, Instruccion* inst)
 {
     instr_handler fn = tabla[inst->op];
@@ -363,7 +381,6 @@ void decode_execute(t_cpu* cpu, Instruccion* inst)
     else
         log_error(cpu->logger, "[EXECUTE] Handler no definido op=%d", inst->op);
 }
-
 
 void enviar_contexto_a_km(t_cpu* cpu)
 {

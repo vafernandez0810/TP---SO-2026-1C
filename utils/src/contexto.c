@@ -94,7 +94,8 @@ t_contexto_ejecucion* deserializar_contexto(void* stream){
     memcpy(&contexto->si,  stream + offset, sizeof(uint32_t));
     offset += sizeof(uint32_t);
     memcpy(&contexto->di,  stream + offset, sizeof(uint32_t));
-
+    offset += sizeof(uint32_t);
+    
     int cantidad;
 
     memcpy(&cantidad, stream + offset, sizeof(int));

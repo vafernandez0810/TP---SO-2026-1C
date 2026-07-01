@@ -171,7 +171,10 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
     int64_t tam = leer_registro(cpu, inst->val2);
     if (tam < 0) tam = atoi(inst->val2);
     int tamanio = (int)tam;
-    
+
+    log_info(cpu->logger, "## DEBUG PID %d - tabla_segmentos tiene %d elementos antes de SET_CONTEXTO",
+         cpu->pid_proceso, cpu->tabla_segmentos ? list_size(cpu->tabla_segmentos) : -1);    
+
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 

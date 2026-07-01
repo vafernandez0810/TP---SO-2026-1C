@@ -803,6 +803,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
     //pthread_mutex_lock(&km->mutex_procesos);//Para generar atomicidad pensar si tomar mutex aca o en buscar hueco
 
     if(hueco.resultado == HUECO_ENCONTRADO){
+        log_info(km->logger, "ENCONTRE HUECO");
         pthread_mutex_lock(&km->mutex_procesos);
         t_proceso_km* proceso = buscar_proceso(km, pid);
         if (proceso == NULL){
@@ -813,7 +814,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
             eliminar_paquete(error);
             return;
         }
-        
+        log_info(km->logger, "CREO SEGMENTO: PID: %d - ID: %d - Base: %u - Limite: %u", pid, id_segmento, hueco.base, hueco.base + tamanio);
         t_segmento_km* nuevo_seg = malloc(sizeof(t_segmento_km));
         nuevo_seg-> id_segmento = id_segmento;
         nuevo_seg-> base = hueco.base;
@@ -826,7 +827,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
 
     switch(hueco.resultado){
         case HUECO_ENCONTRADO:
-            log_info(km->logger, "## PID: %d - Segmento Creado %d - Tamaño: %u", pid, id_segmento, tamanio);
+            log_info(km->logger, "## PID: %d - Segmento Creado ID: %d - Tamaño: %u", pid, id_segmento, tamanio);
             t_paquete* ok = crear_paquete(KM_OK);
             enviar_paquete(ok, socket_cliente);
             eliminar_paquete(ok);
@@ -853,8 +854,10 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     int id_segmento_buscado = *(int*) list_get(paquete, 2);
 
     pthread_mutex_lock(&km->mutex_procesos);
+    log_info(km->logger, "Busco proceso %d; id: %d", pid, id_segmento_buscado);
 
     t_proceso_km* proceso = buscar_proceso(km, pid);
+    log_info(km->logger, "Proceso  encontrado %d", proceso->pid);
 
     if(proceso == NULL){
         pthread_mutex_unlock(&km->mutex_procesos);
@@ -864,17 +867,25 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
         eliminar_paquete(paquete_error);
         return;
     }
+    log_info(km->logger, "encontrado false");
 
     bool encontrado = false;
 
+    log_info(km->logger, "busqueda de segmento en la tabla");
+    log_info(km->logger, "tamanio tabla: %d", list_size(proceso->tabla_segmentos));
+
     for(int i =0; i < list_size(proceso->tabla_segmentos); i++){
+        log_info(km->logger, "entro for");
         t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
+        log_info(km->logger, "## PID: %d - Segmento ID %d ##", pid, seg->id_segmento);
         if(seg->id_segmento == id_segmento_buscado){
+            log_info(km->logger, "entro if");
             list_remove_and_destroy_element(proceso->tabla_segmentos, i, free);
             encontrado = true;
             break;
         }
     }
+    log_info(km->logger, "salgo for");
 
     pthread_mutex_unlock(&km->mutex_procesos);
     if (!encontrado){
