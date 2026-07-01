@@ -81,7 +81,10 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente);
 
 //handlers para KS
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void notificar_memoria_disponible(t_kernel_memory* km);
+void notificar_bsod(t_kernel_memory* km);
 
 //handlers para CPU
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
@@ -104,8 +107,7 @@ void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
 
 
 //KS
-void notificar_memoria_disponible(t_kernel_memory* km);
-void notificar_bsod(t_kernel_memory* km);
+
 
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);

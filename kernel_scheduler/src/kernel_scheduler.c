@@ -339,6 +339,22 @@ void atender_cpu(t_atender_cliente_args* args)
                 // Acá es donde le vas a mandar un paquete a Kernel Memory 
                 // para decirle "Che, liberá las estructuras del PID X que ya terminó".
                 // --------------------------------
+
+                //-------------------------------
+                //MOCKEADO PARA PROBAR EN KM
+                //-------------------------------
+
+                t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
+                agregar_a_paquete(p, &pcb_terminado->pid, sizeof(int));
+
+                pthread_mutex_lock(&mutex_comunicacion_memory);
+                enviar_paquete(p, ks->socket_kernel_memory);
+                eliminar_paquete(p);
+
+                t_list* resp = recibir_paquete(ks->socket_kernel_memory);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutex_comunicacion_memory);
+
                 break;
             }
 

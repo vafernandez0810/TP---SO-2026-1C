@@ -187,6 +187,10 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "KM_MEM_FREE recibido (ks)");
                 manejar_mem_free(km, socket_cliente, paquete);
                 break;
+            case KS_FINALIZAR_PROCESO:
+                log_info(km->logger, "FINALIZAR_PROCESO recibido");
+                manejar_finalizar_proceso(km, socket_cliente, paquete);
+                break;
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
                 break;
@@ -721,14 +725,14 @@ t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio) {
     t_hueco resultado = {HUECO_SIN_MEMORIA,0};
     t_list* todos = list_create();
 
-    pthread_mutex_lock(&km->mutex_procesos);
+    //pthread_mutex_lock(&km->mutex_procesos);
     for (int i = 0; i < list_size(km->procesos); i++) {
         t_proceso_km* proc = list_get(km->procesos, i);
         for (int j = 0; j < list_size(proc->tabla_segmentos); j++) {
             list_add(todos, list_get(proc->tabla_segmentos, j));
         }
     }
-    pthread_mutex_unlock(&km->mutex_procesos);
+    //pthread_mutex_unlock(&km->mutex_procesos);
 
     list_sort(todos, comparar_por_base);
 
@@ -800,11 +804,10 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
     t_hueco hueco = buscar_hueco(km, tamanio);
 
     //pthread_mutex_lock(&km->mutex_memoria_total);//GENERA DEADLOCK
-    //pthread_mutex_lock(&km->mutex_procesos);//Para generar atomicidad pensar si tomar mutex aca o en buscar hueco
+    pthread_mutex_lock(&km->mutex_procesos);
 
     if(hueco.resultado == HUECO_ENCONTRADO){
-        log_info(km->logger, "ENCONTRE HUECO");
-        pthread_mutex_lock(&km->mutex_procesos);
+        //pthread_mutex_lock(&km->mutex_procesos);
         t_proceso_km* proceso = buscar_proceso(km, pid);
         if (proceso == NULL){
             pthread_mutex_unlock(&km->mutex_procesos);
@@ -822,7 +825,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         list_add(proceso->tabla_segmentos, nuevo_seg);
         pthread_mutex_unlock(&km->mutex_procesos);
     }
-    //pthread_mutex_unlock(&km->mutex_procesos);
+    pthread_mutex_unlock(&km->mutex_procesos);
     //pthread_mutex_unlock(&km->mutex_memoria_total);
 
     switch(hueco.resultado){
@@ -878,6 +881,7 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     }
 
     pthread_mutex_unlock(&km->mutex_procesos);
+
     if (!encontrado){
         log_error(km->logger, "PID %d - Segmento %d no encontrado para eliminar", pid, id_segmento_buscado);
         t_paquete* paquete_error = crear_paquete(KM_ERROR); //TODO pensar codOp especifico
@@ -891,4 +895,67 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     t_paquete* paquete_ok = crear_paquete(KM_OK);
     enviar_paquete(paquete_ok, socket_cliente);
     eliminar_paquete(paquete_ok);
+}
+
+void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    int pid = *(int*) list_get(paquete, 1);
+
+    pthread_mutex_lock(&km->mutex_procesos);
+
+    log_info(km->logger, "## DEBUG - Procesos ANTES de finalizar PID %d (total: %d)", pid, list_size(km->procesos));
+
+    int index = -1;
+    t_proceso_km* proceso = NULL;
+
+    for(int i = 0; i < list_size(km->procesos); i++){
+        t_proceso_km* proc = list_get(km->procesos, i);
+        if(proc->pid == pid){ 
+            index = i;
+            proceso = proc;
+            break;
+        }
+    }
+
+    if(proceso ==NULL){
+        pthread_mutex_unlock(&km->mutex_procesos);
+        log_error(km->logger, "PID %d no encontrado al finalizar proceso", pid);
+        t_paquete* paquete_error = crear_paquete(KM_ERROR);//TODO pensar codOp
+        enviar_paquete(paquete_error, socket_cliente);
+        eliminar_paquete(paquete_error);
+        return;
+    }
+
+    list_remove(km->procesos, index);
+    
+    pthread_mutex_unlock(&km->mutex_procesos);
+    
+
+    if(proceso->tabla_segmentos != NULL){
+        for(int i = 0; i < list_size(proceso->tabla_segmentos); i++){
+            t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
+            free(seg);
+        }
+        list_destroy(proceso->tabla_segmentos);
+    }
+
+    if(proceso->instrucciones !=NULL){
+        for(int i = 0; i < proceso->cantidad_instrucciones; i++){
+            free(proceso->instrucciones[i]);
+        }
+        free(proceso->instrucciones);
+    }
+
+    if(proceso->contexto != NULL){
+        free(proceso->contexto);
+    }
+
+    free(proceso);
+
+    log_info(km->logger, "## PID: %d - Proceso Finalizado", pid);
+    
+    log_info(km->logger, "## DEBUG - Procesos DESPUES de finalizar PID %d (total: %d)", pid,  list_size(km->procesos));
+
+    t_paquete* ok = crear_paquete(KM_OK);
+    enviar_paquete(ok, socket_cliente);
+    eliminar_paquete(ok);
 }

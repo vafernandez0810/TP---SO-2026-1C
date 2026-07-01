@@ -57,9 +57,10 @@ typedef enum
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
     KS_REQUEST,
-    KS_CREAR_PROCESO, // Pedido de creacion de Contexto de ejecucion 
+    KS_CREAR_PROCESO, 
     KM_FREE_SPACE_QUERY,
     KM_RESPONSE_FREE_SPACE,
+    KS_FINALIZAR_PROCESO,
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,
@@ -93,7 +94,8 @@ typedef enum
     KM_BSOD,
     KM_ERROR,
     KM_COMPACTAR,   
-    KM_SCALL_OK,    
+    KM_SCALL_OK,
+
     //MS
     MS_READ,
     MS_WRITE,
