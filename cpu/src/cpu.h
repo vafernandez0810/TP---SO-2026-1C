@@ -56,7 +56,7 @@ typedef struct {
     int socket_memory;
 
     // memoria
-    int tam_max_segemento;
+    int tam_max_segmento;
 
      // Proceso en ejecución
     int         pid_proceso;
@@ -103,6 +103,8 @@ void* hilo_scheduler (void* arg);
 void* hilo_ciclo_cpu (void* arg);
 char * parsear_operacion_to_str(op_code* opCode);
 void traductor_de_direcciones(int direccionLogica, int tamañoMaximo, t_cpu* cpu );
+
+bool traducir_direccion(t_cpu* cpu, uint32_t dir_logica, uint32_t tamanio_acceso, uint32_t* dir_fisica_out);
 
 void op_noop        (t_cpu*, Instruccion*);
 void op_set         (t_cpu*, Instruccion*);

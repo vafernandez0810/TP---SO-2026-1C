@@ -44,6 +44,8 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     cpu->puertoMemory       = config_get_string_value(cpu->config, "PUERTO_MEMORY");
     cpu->idCpu              = atoi(argv[2]);
 
+    cpu->tam_max_segmento = 256; //TODO ahora hardcodeado, pensar como trabajar con esto
+
     cpu->contexto              = NULL;
     cpu->tabla_segmentos = NULL;
     cpu->pid_proceso           = -1;

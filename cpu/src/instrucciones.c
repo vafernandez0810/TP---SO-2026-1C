@@ -129,13 +129,23 @@ void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
 
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val2);
-    if (dir < 0) dir = atoi(inst->val2);
+    // La dirección SIEMPRE viene de SI, ignorando val2
+    uint32_t dir_logica = (uint32_t)leer_registro(cpu, "SI");
+    
+    uint32_t dir_fisica;
+    if (!traducir_direccion(cpu, dir_logica, sizeof(uint32_t), &dir_fisica)) {
+        // Por ahora solo logueamos el error y avanzamos.
+        // El manejo real de SEG_FAULT (avisar al Scheduler para
+        // finalizar el proceso) todavía no está implementado.
+        cpu->contexto->pc++;
+        return;
+    }
 
     t_paquete* p = crear_paquete(KM_READ_MEM);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
+    agregar_a_paquete(p, &dir_fisica, sizeof(uint32_t));
+    uint32_t tam = sizeof(uint32_t);
+    agregar_a_paquete(p, &tam, sizeof(uint32_t));
     enviar_paquete(p, cpu->socket_kernel_memory);
     eliminar_paquete(p);
 
@@ -143,6 +153,8 @@ void op_mov_in(t_cpu* cpu, Instruccion* inst)
     if (resp && *(int*)list_get(resp, 0) == KM_RESPONSE_READ) {
         uint32_t valor = *(uint32_t*) list_get(resp, 1);
         escribir_registro(cpu, inst->val1, valor);
+        log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u",
+                 cpu->pid_proceso, dir_fisica, valor);
     }
     if (resp) list_destroy_and_destroy_elements(resp, free);
     cpu->contexto->pc++;
@@ -150,18 +162,33 @@ void op_mov_in(t_cpu* cpu, Instruccion* inst)
 
 void op_mov_out(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t dir = leer_registro(cpu, inst->val1);
-    if (dir < 0) dir = atoi(inst->val1);
-    int64_t val = leer_registro(cpu, inst->val2);
-    if (val < 0) val = atoi(inst->val2);
+    // La dirección SIEMPRE viene de DI, ignorando val1
+    uint32_t dir_logica = (uint32_t)leer_registro(cpu, "DI");
+
+    int64_t val = leer_registro(cpu, inst->val1);
+    if (val < 0) val = atoi(inst->val1);
+    uint32_t valor = (uint32_t)val;
+
+    uint32_t dir_fisica;
+    if (!traducir_direccion(cpu, dir_logica, sizeof(uint32_t), &dir_fisica)) {
+        cpu->contexto->pc++;
+        return;
+    }
 
     t_paquete* p = crear_paquete(KM_WRITE_MEM);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    uint32_t d = (uint32_t)dir, v = (uint32_t)val;
-    agregar_a_paquete(p, &d, sizeof(uint32_t));
-    agregar_a_paquete(p, &v, sizeof(uint32_t));
+    agregar_a_paquete(p, &dir_fisica, sizeof(uint32_t));
+    uint32_t tam = sizeof(uint32_t);
+    agregar_a_paquete(p, &tam, sizeof(uint32_t));
+    agregar_a_paquete(p, &valor, tam);
     enviar_paquete(p, cpu->socket_kernel_memory);
     eliminar_paquete(p);
+
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp) list_destroy_and_destroy_elements(resp, free);
+
+    log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",
+             cpu->pid_proceso, dir_fisica, valor);
     cpu->contexto->pc++;
 }
 
@@ -275,4 +302,42 @@ void op_init_proc(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
+}
+
+// Traduce dirección lógica a física usando la tabla de segmentos de la CPU.
+// Devuelve true si la traducción es válida, false si es Segmentation Fault.
+bool traducir_direccion(t_cpu* cpu, uint32_t dir_logica, uint32_t tamanio_acceso, uint32_t* dir_fisica_out)
+{
+    if (cpu->tam_max_segmento <= 0) {
+        log_error(cpu->logger, "[MMU] TAM_MAX_SEGMENTO no configurado");
+        return false;
+    }
+
+    int num_segmento = dir_logica / cpu->tam_max_segmento;
+    uint32_t desplazamiento = dir_logica % cpu->tam_max_segmento;
+
+    t_segmento_serializable* segmento = NULL;
+    for (int i = 0; i < list_size(cpu->tabla_segmentos); i++) {
+        t_segmento_serializable* seg = list_get(cpu->tabla_segmentos, i);
+        if (seg->id_segmento == num_segmento) {
+            segmento = seg;
+            break;
+        }
+    }
+
+    if (segmento == NULL) {
+        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Segmento %d no existe",
+                   cpu->pid_proceso, num_segmento);
+        return false;
+    }
+
+    uint32_t tam_segmento = segmento->limite - segmento->base;
+    if (desplazamiento + tamanio_acceso > tam_segmento) {
+        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Acceso fuera del segmento %d",
+                   cpu->pid_proceso, num_segmento);
+        return false;
+    }
+
+    *dir_fisica_out = segmento->base + desplazamiento;
+    return true;
 }
