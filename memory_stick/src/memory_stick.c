@@ -78,9 +78,9 @@ void* hilo_atender_cliente (void* arg){
     switch(codOp)
     {
         case CPU_MS_HANDSHAKE:
-            int id_recibido = *(int*)list_get(paquete, 1);
-            list_destroy_and_destroy_elements(paquete, free);
-            log_info(ms->logger, "## CPU %d Conectada", id_recibido);
+            //int id_recibido = *(int*)list_get(paquete, 1);
+            //list_destroy_and_destroy_elements(paquete, free);
+            //log_info(ms->logger, "## CPU %d Conectada");
             atender_cpu(ms, socket_cliente);
             return NULL;
 
@@ -102,6 +102,12 @@ void atender_cpu(t_memory_stick* ms, int socket_cliente){
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
+            //TODO resolver CPU_ID
+            //case CPU_ID:
+                //int id_recibido = *(int*)list_get(paquete, 1);
+                //log_info(ms->logger, "## CPU %d Conectada", id_recibido);
+                //list_destroy_and_destroy_elements(paquete, free);
+                //break;
             case MS_READ:
                 log_info(ms->logger, "CPU quiere leer");
                 manejar_read(ms, socket_cliente, paquete);
@@ -198,6 +204,7 @@ void manejar_read(t_memory_stick* ms, int socket_cliente, t_list* paquete){
 
     if(direccion + tamanio > ms->tamanio){
         log_error(ms->logger, "Lectura fuera de rango: dir=%u tam=%u tamanio de ms=%u", direccion, tamanio, ms->tamanio);
+        return;//TODO considerar un codOp de error
     }
 
     void* dir_leidas = malloc(tamanio);
@@ -221,6 +228,7 @@ void manejar_write(t_memory_stick* ms, int socket_cliente, t_list* paquete){
 
     if(direccion + tamanio > ms->tamanio){
         log_error(ms->logger, "Escritura fuera de rango: dir=%u tam=%u tamanio de ms=%u", direccion, tamanio, ms->tamanio);
+        return;
     }//TODO considerar un codOp de error
 
     memcpy(ms->memory + direccion, datos, tamanio);
