@@ -801,13 +801,12 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         return;
     }
 
-    t_hueco hueco = buscar_hueco(km, tamanio);
-
     //pthread_mutex_lock(&km->mutex_memoria_total);//GENERA DEADLOCK
     pthread_mutex_lock(&km->mutex_procesos);
-
+    
+    t_hueco hueco = buscar_hueco(km, tamanio);
+    
     if(hueco.resultado == HUECO_ENCONTRADO){
-        //pthread_mutex_lock(&km->mutex_procesos);
         t_proceso_km* proceso = buscar_proceso(km, pid);
         if (proceso == NULL){
             pthread_mutex_unlock(&km->mutex_procesos);
@@ -823,7 +822,6 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         nuevo_seg-> base = hueco.base;
         nuevo_seg-> limite = hueco.base + tamanio;
         list_add(proceso->tabla_segmentos, nuevo_seg);
-        pthread_mutex_unlock(&km->mutex_procesos);
     }
     pthread_mutex_unlock(&km->mutex_procesos);
     //pthread_mutex_unlock(&km->mutex_memoria_total);
