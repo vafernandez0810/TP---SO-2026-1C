@@ -53,7 +53,7 @@ typedef enum
     MOTIVO_EXIT, // Hay que eliminarla pero cpu la usa
     CPU_BLOQUEADO_IO, // Hay que eliminarla pero cpu la usa
     CPU_DESALOJO, // Hay que eliminarla pero cpu la usa
-    
+    SEG_FAULT, // respuesta con motivio de segmentation fault a kernel scheduler
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
     KS_REQUEST,
