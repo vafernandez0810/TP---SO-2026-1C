@@ -47,13 +47,13 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     cpu->contexto              = NULL;
     cpu->pid_proceso           = -1;
     cpu->ejecutando            = false;
-
+    cpu->tabla_segmentos       = NULL; 
     // Estado inicial: sin proceso, sin interrupción
     cpu->hay_proceso           = false;
     cpu->interrupcion_pendiente = false;
     cpu->pid_interrumpido      = -1;
     cpu->motivo_interrupcion   = -1;
-
+    cpu->tam_max_segemento     = 256; // hardcodeo hasta que me lo mande kernel memory 
     // Mutex e inicialización de variable de condición
     // Ninguno arranca bloqueado — el estado se maneja con los bool
     pthread_mutex_init(&cpu->mutex_proceso,      NULL);
@@ -203,6 +203,7 @@ void* hilo_ciclo_cpu(void* arg)
         eliminar_paquete(req);
 
         t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+
         if (resp == NULL) {
             log_error(cpu->logger, "[HILO2] Error pidiendo contexto");
             break;
@@ -215,9 +216,32 @@ void* hilo_ciclo_cpu(void* arg)
             break;
         }
 
-        if (cpu->contexto != NULL) free(cpu->contexto);
-        cpu->contexto = deserializar_contexto(list_get(resp, 1));
+
+
+        // if (cpu->contexto != NULL) free(cpu->contexto); // testear esto 
+        // cpu->contexto = deserializar_contexto(list_get(resp, 1));
+        // list_destroy_and_destroy_elements(resp, free);
+        
+        t_contexto_ejecucion * ctx_desserializado = deserializar_contexto(list_get(resp, 1));
         list_destroy_and_destroy_elements(resp, free);
+
+        if (cpu->contexto != NULL) free(cpu->contexto);
+        cpu->contexto = ctx_desserializado->contexto;
+
+        if(cpu->tabla_segmentos != NULL) list_destroy_and_destroy_elements(cpu->tabla_segmentos, free);
+        cpu->tabla_segmentos = list_create();
+        // log_info(cpu->logger, "cargando tabla de segmentos");
+        log_debug(cpu->logger, "cantidad_segmentos = %d", ctx_desserializado->cantidad_segmentos);
+        for(int i = 0; i < ctx_desserializado->cantidad_segmentos; i++){
+            log_info(cpu->logger, "cargando tabla de segmentos");
+            t_segmento_serializable *seg = malloc(sizeof(t_segmento_serializable));
+            *seg = ctx_desserializado->segmentos[i];
+            log_debug(cpu->logger, "id:%d, base: %d, limite: %d ",seg->id_segmento,seg->base,seg->limite );
+            list_add(cpu->tabla_segmentos, seg);
+        } 
+        free(ctx_desserializado->segmentos);
+        free(ctx_desserializado);
+
 
         log_info(cpu->logger, "[HILO2] Contexto cargado PC=%d", cpu->contexto->pc);
 
@@ -257,9 +281,13 @@ void* hilo_ciclo_cpu(void* arg)
         cpu->pid_interrumpido = -1;
         pthread_mutex_unlock(&cpu->mutex_interrupcion);
 
-        if (cpu->contexto != NULL) {
+        if (cpu->contexto != NULL ) {
             free(cpu->contexto);
             cpu->contexto = NULL;
+        }
+        if (cpu->tabla_segmentos != NULL ) {
+            list_destroy_and_destroy_elements(cpu->tabla_segmentos, free);
+            cpu->tabla_segmentos = NULL;
         }
     }
 
@@ -360,7 +388,7 @@ void decode_execute(t_cpu* cpu, Instruccion* inst)
 
 void enviar_contexto_a_km(t_cpu* cpu)
 {
-    t_buffer* buf = serializar_contexto(cpu->contexto);
+    t_buffer* buf = serializar_contexto(cpu->contexto, cpu->tabla_segmentos);
 
     t_paquete* p = crear_paquete(KM_SET_CONTEXTO);
     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
@@ -410,15 +438,42 @@ op_code parsear_operacion(char* str)
 
 //mmu
 
-uint32_t *calcularDireccion(int direccionLogica, int tamanioMaximo, int base ){
+uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
     // debo buscar la pagina en la tabla de segmentos
    
-    int numSegmento = (int)( direccionLogica / tamanioMaximo);
-    int numDesplazamineto  = direccionLogica % tamanioMaximo;
+    int numSegmento = (int)( direccionLogica / cpu->tam_max_segemento);
+    int numDesplazamineto  = direccionLogica % cpu->tam_max_segemento;
+    log_debug(cpu->logger, "numSegmento: %d, desplazamiento:%d", numSegmento, numDesplazamineto);
+
     // me falta pedir la base con el numero de desplazamiento
-    
-    return base + numDesplazamineto;
-}
+    // if(numSegmento >= list_size(cpu->tabla_segmentos)){
+    //     log_error(cpu->logger, "El numero de segmento es mayor a la tabla de segmentos");
+    //     t_paquete* p = crear_paquete(SEG_FAULT);
+    //     enviar_paquete(p, cpu->socket_scheduler);
+    //     eliminar_paquete(p);
+    // }
+    t_segmento_serializable * segmento = NULL; 
+    for(int i = 0; i < list_size(cpu->tabla_segmentos); i++){
+        t_segmento_serializable * seg =list_get (cpu->tabla_segmentos, i);
+        if(seg->id_segmento == numSegmento){
+            log_debug(cpu->logger, "encontre el segmento");
+            segmento = seg;
+            break;
+        }
+
+    }
+
+    u_int32_t tamanio = segmento->base - segmento->limite;
+    if( numDesplazamineto >= tamanio){
+        log_error(cpu->logger, "El numero de desplazamiento es mayor al tamaño");
+        t_paquete* p = crear_paquete(SEG_FAULT);
+        enviar_paquete(p, cpu->socket_scheduler);
+        eliminar_paquete(p);
+    }
+    uint32_t base = segmento->base;
+    log_debug(cpu->logger, "base:%d, desplazamiento:%d", base,numDesplazamineto);
+    return segmento->base + numDesplazamineto;
+} 
 
 uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica,uint32_t tamanio){ 
     t_paquete* paquete = crear_paquete(KM_READ_MEM); // hay que cambiar el codigo de operacion con el codigo correspondiente
@@ -428,12 +483,14 @@ uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica,uint32_t tamanio){
     enviar_paquete(paquete, cpu->socket_kernel_memory);
     eliminar_paquete(paquete);
     //esperar respuesta
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-    if (resp == NULL) {
-        log_error(cpu->logger, "El valor no llego");
+    t_list* respKM = recibir_paquete(cpu->socket_kernel_memory);
+    uint32_t resp = *(uint32_t*) list_get(respKM,0);
+    if (resp == KM_RESPONSE_READ) {
+        uint32_t valor = *(uint32_t*) list_get(respKM, 1);
+        log_debug(cpu->logger, "llego el valor %d", valor);
+        return valor; 
     }
-    uint32_t valor = *(uint32_t*) list_get(resp, 0);
-    return valor;
+    return -1 ;
 }
 
 uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre)

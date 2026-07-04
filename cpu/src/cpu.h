@@ -75,7 +75,7 @@ typedef struct {
     pthread_mutex_t mutex_proceso;
     pthread_cond_t  cond_proceso;
     bool hay_proceso;    // variable de estado protegida por mutex_proceso
-
+    t_list * tabla_segmentos;
     // Sincronización: interrupciones
     // Hilo 1 escribe los tres campos bajo mutex_interrupcion
     // Hilo 2 lee los tres campos bajo mutex_interrupcion
@@ -107,7 +107,7 @@ uint32_t* getRegistroExtendido(t_cpu* cpu, char* nombre);
 void* hilo_scheduler (void* arg);
 void* hilo_ciclo_cpu (void* arg);
 char * parsear_operacion_to_str(op_code* opCode);
-uint32_t *calcularDireccion(int direccionLogica, int tamanioMaximo, int base );
+uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu );
 uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica, uint32_t tamanio);
 uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre);
 

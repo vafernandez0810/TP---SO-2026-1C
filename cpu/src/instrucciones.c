@@ -173,12 +173,14 @@ void op_mov_in(t_cpu *cpu, Instruccion *inst)
     uint8_t regOrigen = cpu->contexto->si;
 
     // Traducirla a Dirección Física
-    int tamanio;
-    int base;
-    uint32_t direFisica = calcularDireccion(regOrigen, tamanio, base);
+    uint32_t direFisica = calcularDireccion(regOrigen, cpu);
     // Pedirle a kernel Memory el valor corresponidente a esa direccion y escribo el registro
     uint32_t valor = pedirValorAMemory(cpu, direFisica, obtener_tamanio_registro(cpu, inst->val1));
+    if (valor == -1 ){
+        return; // agregar algun error 
+    }
     escribir_registro(cpu, inst->val1, valor);
+    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, valor);
 }
 // no esta terminado
 void op_mov_out(t_cpu *cpu, Instruccion *inst)
@@ -186,21 +188,27 @@ void op_mov_out(t_cpu *cpu, Instruccion *inst)
     cpu->contexto->pc++;
 
     uint32_t regOrigen = leer_registro(cpu, inst->val1);
-    uint32_t direccionLogica = cpu->contexto->di;
+    uint32_t direccionLogica = leer_registro(cpu, "DI");
+    log_debug(cpu->logger, "regOrigen: %d, direccionLogica:%d", regOrigen, direccionLogica);
 
     // llamar al traductor de direcciones
-    int tamanioMaximo; // falta saber de donde obtengo el tamañio maximo de la memoria
-    int base;
-    uint32_t direFisica = calcularDireccion(direccionLogica, tamanioMaximo, base);
+
+    uint32_t direFisica = calcularDireccion(direccionLogica, cpu);
     // obtengo el tamanio
     uint32_t tamanio = obtener_tamanio_registro(cpu, inst->val1);
+    
     // pido que se escriba en la memoria
-    t_paquete *paquete = crear_paquete(KM_WRITE_MEM); // hay que cambiar el codigo de operacion con el codigo correspondiente
+    t_paquete *paquete = crear_paquete(KM_WRITE_MEM);
     agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    
     agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));    // hay que ver que valores me pide que le pase
+    agregar_a_paquete(paquete, &regOrigen, sizeof(uint32_t));    // hay que ver que valores me pide que le pase
+
     enviar_paquete(paquete, cpu->socket_kernel_memory);
     eliminar_paquete(paquete);
+    log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",cpu->pid_proceso, direFisica, regOrigen);
+
 }
 
 // void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
@@ -225,14 +233,12 @@ void op_mov_out(t_cpu *cpu, Instruccion *inst)
 // }
 void op_mem_alloc(t_cpu *cpu, Instruccion *instruccion)
 {
+    uint32_t id_segmento = atoi( instruccion->val1);
+    uint32_t tamanio = atoi( instruccion->val2);
+
+    log_info(cpu->logger, "[MEM_ALLOC] PID=%d id_seg=%d tamanio=%d", cpu->pid_proceso, id_segmento, tamanio);
     cpu->contexto->pc++;
-
-
-
-    uint32_t id_segmento = leer_registro(cpu, instruccion->val1);
-    uint32_t tamanio = leer_registro(cpu, instruccion->val2);
-
-    log_info(cpu->logger, "[MEM_ALLOC] PID=%s id_seg=%u tamanio=%u", cpu->pid_proceso, id_segmento, tamanio);
+    enviar_contexto_a_km(cpu);
 
     t_paquete *paquete = crear_paquete(MEM_ALLOC);
     agregar_a_paquete(paquete, &id_segmento, sizeof(uint32_t));
@@ -240,7 +246,6 @@ void op_mem_alloc(t_cpu *cpu, Instruccion *instruccion)
     enviar_paquete(paquete, cpu->socket_scheduler);
     eliminar_paquete(paquete);
 
-    enviar_contexto_a_km(cpu);
 
     cpu->ejecutando = false;
 }
@@ -260,18 +265,19 @@ void op_mem_alloc(t_cpu *cpu, Instruccion *instruccion)
 // }
 void op_mem_free(t_cpu *cpu, Instruccion *instruccion)
 {
+
     cpu->contexto->pc++;
+    uint32_t id_segmento = atoi(instruccion->val1);
 
+    log_info(cpu->logger, "[MEM_FREE] PID=%d id_seg=%u", cpu->pid_proceso, id_segmento);
 
-    uint32_t id_segmento = leer_registro(cpu, instruccion->val1);
+    enviar_contexto_a_km(cpu);
 
-    log_info(cpu->logger, "[MEM_FREE] PID=%s id_seg=%u", cpu->pid_proceso, id_segmento);
 
     t_paquete *paquete = crear_paquete(MEM_FREE);
     agregar_a_paquete(paquete, &id_segmento, sizeof(uint32_t));
     enviar_paquete(paquete, cpu->socket_scheduler);
     eliminar_paquete(paquete);
-    enviar_contexto_a_km(cpu);
 
     cpu->ejecutando = false;
 }
