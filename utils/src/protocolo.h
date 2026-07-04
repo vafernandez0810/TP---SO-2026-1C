@@ -61,6 +61,7 @@ typedef enum
     KM_FREE_SPACE_QUERY,
     KM_RESPONSE_FREE_SPACE,
     KS_FINALIZAR_PROCESO,
+    KS_CPUS_DESALOJADAS,
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,
@@ -95,6 +96,7 @@ typedef enum
     KM_ERROR,
     KM_COMPACTAR,   
     KM_SCALL_OK,
+    KM_COMPACTACION_OK,
 
     //MS
     MS_READ,
