@@ -53,7 +53,7 @@ typedef enum
     MOTIVO_EXIT, // Hay que eliminarla pero cpu la usa
     CPU_BLOQUEADO_IO, // Hay que eliminarla pero cpu la usa
     CPU_DESALOJO, // Hay que eliminarla pero cpu la usa
-    SEG_FAULT, // respuesta con motivio de segmentation fault a kernel scheduler
+    
     // KERNEL_SHCEDULER -> KERNEL MEMORY
     KS_HANDSHAKE,
     KS_REQUEST,
@@ -61,6 +61,7 @@ typedef enum
     KM_FREE_SPACE_QUERY,
     KM_RESPONSE_FREE_SPACE,
     KS_FINALIZAR_PROCESO,
+    KS_CPUS_DESALOJADAS,
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,
@@ -87,7 +88,7 @@ typedef enum
 
     PEDIDO_DESCONEXION,
     CPU_MS_HANDSHAKE,
-
+SEG_FAULT,
     // KERNEL MEMORY -> KERNEL SCHEDULER
     KM_CONTEXT_OK,
     KM_MEM_DISPO,
@@ -95,6 +96,7 @@ typedef enum
     KM_ERROR,
     KM_COMPACTAR,   
     KM_SCALL_OK,
+    KM_COMPACTACION_OK,
 
     //MS
     MS_READ,
