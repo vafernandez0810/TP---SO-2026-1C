@@ -113,13 +113,6 @@ void op_copy_memory(t_cpu *cpu, Instruccion *inst)
 }
 //========================================
 
-void op_stdout(t_cpu *cpu, Instruccion *inst)
-{
-    cpu->contexto->pc++;
-
-    uint32_t val = leer_registro(cpu, inst->val1);
-    log_info(cpu->logger, "## PID: %d - STDOUT: %d", cpu->pid_proceso, val);
-}
 
 void op_mutex_create(t_cpu *cpu, Instruccion *inst)
 {
@@ -165,7 +158,6 @@ void op_mutex_unlock(t_cpu *cpu, Instruccion *inst)
 // no esta terminado
 void op_mov_in(t_cpu *cpu, Instruccion *inst)
 {
-    cpu->contexto->pc++;
 
     // Lectura del prarametro
     //  uint32_t * regDestino =  leer_registro(cpu, inst->val1);
@@ -174,6 +166,16 @@ void op_mov_in(t_cpu *cpu, Instruccion *inst)
 
     // Traducirla a Dirección Física
     uint32_t direFisica = calcularDireccion(regOrigen, cpu);
+    if (direFisica == -1) {
+        // Por ahora solo logueamos el error y avanzamos.
+        // El manejo real de SEG_FAULT (avisar al Scheduler para
+        // finalizar el proceso) todavía no está implementado.
+        cpu->contexto->pc++;
+        return;
+    }    
+    cpu->contexto->pc++;
+
+
     // Pedirle a kernel Memory el valor corresponidente a esa direccion y escribo el registro
     uint32_t valor = pedirValorAMemory(cpu, direFisica, obtener_tamanio_registro(cpu, inst->val1));
     if (valor == -1 ){
@@ -182,10 +184,9 @@ void op_mov_in(t_cpu *cpu, Instruccion *inst)
     escribir_registro(cpu, inst->val1, valor);
     log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, valor);
 }
-// no esta terminado
+
 void op_mov_out(t_cpu *cpu, Instruccion *inst)
 {
-    cpu->contexto->pc++;
 
     uint32_t regOrigen = leer_registro(cpu, inst->val1);
     uint32_t direccionLogica = leer_registro(cpu, "DI");
@@ -194,43 +195,36 @@ void op_mov_out(t_cpu *cpu, Instruccion *inst)
     // llamar al traductor de direcciones
 
     uint32_t direFisica = calcularDireccion(direccionLogica, cpu);
+    if (direFisica == -1) {
+        // Por ahora solo logueamos el error y avanzamos.
+        // El manejo real de SEG_FAULT (avisar al Scheduler para
+        // finalizar el proceso) todavía no está implementado.
+        cpu->contexto->pc++;
+        return;
+    }    
+    cpu->contexto->pc++;
+
     // obtengo el tamanio
-    uint32_t tamanio = obtener_tamanio_registro(cpu, inst->val1);
+    uint32_t tamanio = obtener_tamanio_registro(cpu, inst->val1); // verificar si el tamaño debe ser siempre uint32
     
     // pido que se escriba en la memoria
     t_paquete *paquete = crear_paquete(KM_WRITE_MEM);
     agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
-    
     agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));    // hay que ver que valores me pide que le pase
-    agregar_a_paquete(paquete, &regOrigen, sizeof(uint32_t));    // hay que ver que valores me pide que le pase
-
+    agregar_a_paquete(paquete, &regOrigen, tamanio);    // hay que ver que valores me pide que le pase
     enviar_paquete(paquete, cpu->socket_kernel_memory);
     eliminar_paquete(paquete);
+
+    
+    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
+    if (resp) list_destroy_and_destroy_elements(resp, free);
+
     log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",cpu->pid_proceso, direFisica, regOrigen);
 
 }
 
-// void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
-// {
-//     uint32_t tam = leer_registro(cpu, inst->val1);
-//     if (tam < 0) tam = atoi(inst->val1);
 
-//     t_paquete* p = crear_paquete(MEM_ALLOC);
-//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-//     uint32_t t32 = (uint32_t)tam;
-//     agregar_a_paquete(p, &t32, sizeof(uint32_t));
-//     enviar_paquete(p, cpu->socket_kernel_memory);
-//     eliminar_paquete(p);
-
-//     t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-//     if (resp) {
-//         uint32_t dir = *(uint32_t*) list_get(resp, 1);
-//         escribir_registro(cpu, inst->val2, dir);
-//         list_destroy_and_destroy_elements(resp, free);
-//     }
-//     cpu->contexto->pc++;
-// }
 void op_mem_alloc(t_cpu *cpu, Instruccion *instruccion)
 {
     uint32_t id_segmento = atoi( instruccion->val1);
@@ -250,19 +244,6 @@ void op_mem_alloc(t_cpu *cpu, Instruccion *instruccion)
     cpu->ejecutando = false;
 }
 
-// void op_mem_free(t_cpu* cpu, Instruccion* inst)
-// {
-//     uint32_t dir = leer_registro(cpu, inst->val1);
-//     if (dir < 0) dir = atoi(inst->val1);
-
-//     t_paquete* p = crear_paquete(MEM_FREE);
-//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-//     uint32_t d32 = (uint32_t)dir;
-//     agregar_a_paquete(p, &d32, sizeof(uint32_t));
-//     enviar_paquete(p, cpu->socket_kernel_memory);
-//     eliminar_paquete(p);
-//     cpu->contexto->pc++;
-// }
 void op_mem_free(t_cpu *cpu, Instruccion *instruccion)
 {
 
@@ -310,14 +291,43 @@ void op_sleep(t_cpu *cpu, Instruccion *inst)
 
 void op_stdin(t_cpu *cpu, Instruccion *inst)
 {
-    log_info(cpu->logger, "## PID: %d - STDIN %s", cpu->pid_proceso, inst->val1);
+    uint32_t val = leer_registro(cpu, inst->val1);
+    uint32_t val2 = leer_registro(cpu, inst->val2);
 
+    t_paquete *p = crear_paquete(STDIN);
+    agregar_a_paquete(p, inst->val1,strlen(inst->val1) + 1); // todavia no estoy seguro de que dobo mandar al scheduler 
+    agregar_a_paquete(p, &val2,obtener_tamanio_registro(cpu,inst->val2)); 
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+    log_info(cpu->logger, "## PID: %d - STDIN %s %s", cpu->pid_proceso, inst->val1, inst->val2);
+    cpu->ejecutando = false;
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
     notificar_desalojo(cpu, MOTIVO_IO);
 
-    cpu->ejecutando = false;
+
 }
+
+void op_stdout(t_cpu *cpu, Instruccion *inst)
+{
+    
+
+    uint32_t val = leer_registro(cpu, inst->val1);
+    uint32_t val2 = leer_registro(cpu, inst->val2);
+
+    t_paquete *p = crear_paquete(STDOUT);
+    agregar_a_paquete(p, inst->val1,strlen(inst->val1) + 1); // todavia no estoy seguro de que dobo mandar al scheduler 
+    agregar_a_paquete(p, &val2,obtener_tamanio_registro(cpu,inst->val2)); 
+
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+    notificar_desalojo(cpu, MOTIVO_IO);
+    log_info(cpu->logger, "## PID: %d - STDOUT: %d", cpu->pid_proceso, val);
+}
+
+
 void op_init_proc(t_cpu *cpu, Instruccion *inst)
 {
     cpu->contexto->pc++;

@@ -358,7 +358,6 @@ Instruccion fetch(t_cpu* cpu)
             inst.val1 = (tokens[1] != NULL) ? strdup(tokens[1]) : NULL;
             inst.val2 = (tokens[2] != NULL) ? strdup(tokens[2]) : NULL;
         }else{
-            inst.val1 = NULL;
             inst.val2 = NULL;
         }
         for (int i = 0; tokens[i] != NULL; i++) free(tokens[i]);
@@ -468,7 +467,7 @@ uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
         log_error(cpu->logger, "El numero de desplazamiento es mayor al tamaño");
         t_paquete* p = crear_paquete(SEG_FAULT);
         enviar_paquete(p, cpu->socket_scheduler);
-        eliminar_paquete(p);
+        eliminar_paquete(p);  return -1;
     }
     uint32_t base = segmento->base;
     log_debug(cpu->logger, "base:%d, desplazamiento:%d", base,numDesplazamineto);
@@ -488,10 +487,15 @@ uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica,uint32_t tamanio){
     if (resp == KM_RESPONSE_READ) {
         uint32_t valor = *(uint32_t*) list_get(respKM, 1);
         log_debug(cpu->logger, "llego el valor %d", valor);
+        if (respKM) list_destroy_and_destroy_elements(respKM, free);
+        log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, valor);
         return valor; 
-    }
+    }    
+    if (respKM) list_destroy_and_destroy_elements(respKM, free);
+
     return -1 ;
 }
+
 
 uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre)
 {
