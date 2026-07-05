@@ -85,6 +85,8 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
 void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void notificar_memoria_disponible(t_kernel_memory* km);
 void notificar_bsod(t_kernel_memory* km);
+void manejar_compactacion(t_kernel_memory* km, int socket_cliente);
+
 
 //handlers para CPU
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);

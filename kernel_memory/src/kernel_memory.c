@@ -191,6 +191,10 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "FINALIZAR_PROCESO recibido");
                 manejar_finalizar_proceso(km, socket_cliente, paquete);
                 break;
+            case KS_CPUS_DESALOJADAS:
+                log_info(km->logger, "KS_CPUS_DESALOJADAS, se puede iniciar compactacion");
+                manejar_compactacion(km, socket_cliente);
+                break;
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
                 break;
@@ -801,13 +805,12 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         return;
     }
 
-    t_hueco hueco = buscar_hueco(km, tamanio);
-
     //pthread_mutex_lock(&km->mutex_memoria_total);//GENERA DEADLOCK
     pthread_mutex_lock(&km->mutex_procesos);
-
+    
+    t_hueco hueco = buscar_hueco(km, tamanio);
+    
     if(hueco.resultado == HUECO_ENCONTRADO){
-        //pthread_mutex_lock(&km->mutex_procesos);
         t_proceso_km* proceso = buscar_proceso(km, pid);
         if (proceso == NULL){
             pthread_mutex_unlock(&km->mutex_procesos);
@@ -823,7 +826,6 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
         nuevo_seg-> base = hueco.base;
         nuevo_seg-> limite = hueco.base + tamanio;
         list_add(proceso->tabla_segmentos, nuevo_seg);
-        pthread_mutex_unlock(&km->mutex_procesos);
     }
     pthread_mutex_unlock(&km->mutex_procesos);
     //pthread_mutex_unlock(&km->mutex_memoria_total);
@@ -958,4 +960,93 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
     t_paquete* ok = crear_paquete(KM_OK);
     enviar_paquete(ok, socket_cliente);
     eliminar_paquete(ok);
+}
+
+void manejar_compactacion(t_kernel_memory* km, int socket_cliente){
+    log_info(km->logger, "##Inicio compactacion");
+    usleep(km->compaction_delay * 1000);
+    t_list* todos = list_create();
+
+    pthread_mutex_lock(&km->mutex_procesos);
+
+    //1 recolectar todos segmentos con refe a su proc
+    for (int i = 0; i < list_size(km->procesos); i++) {
+        t_proceso_km* proc = list_get(km->procesos, i);
+        for (int j = 0; j < list_size(proc->tabla_segmentos); j++) {
+            list_add(todos, list_get(proc->tabla_segmentos, j));
+        }
+    }
+
+    //2 ordenar por base actual
+    list_sort(todos, comparar_por_base);
+
+    //3 reasignar bases en forma contigua, desde 0
+    uint32_t cursor = 0;
+
+    //4 copiar datos en los memory sticks, leer del ms viejo y escribir en el nuevo
+    for (int i = 0; i < list_size(todos); i++){
+        t_segmento_km* seg = list_get(todos, i);
+        uint32_t base_vieja = seg->base;
+        uint32_t tamanio = seg->limite - seg->base;
+
+        if(base_vieja !=cursor){
+            uint32_t movido = 0;
+            while(movido < tamanio){
+                uint32_t dir_origen = base_vieja + movido;
+                uint32_t dir_final = cursor + movido;
+
+                t_memory_stick_km* ms_origen = buscar_ms(km, dir_origen);
+                t_memory_stick_km* ms_destino = buscar_ms(km, dir_final);
+
+                if (ms_origen == NULL || ms_destino == NULL) {
+                    log_error(km->logger, "Compactacion: MS no encontrado origen=%u destino=%u", dir_origen, dir_final);
+                    break;
+                }
+
+                uint32_t desplazamiento_origen = dir_origen - ms_origen->offset_global;
+                uint32_t desplazamiento_final = dir_final - ms_destino->offset_global;
+
+                uint32_t espacio_restante_origen = ms_origen->tamanio - desplazamiento_origen;
+                uint32_t espacio_restante_destino = ms_destino->tamanio - desplazamiento_final;
+                uint32_t restante_por_mover = tamanio - movido;
+
+                uint32_t trozo = restante_por_mover;
+                if(espacio_restante_origen < trozo) trozo = espacio_restante_origen;
+                if(espacio_restante_destino < trozo) trozo = espacio_restante_destino;
+                
+                log_info(km->logger, "Compactacion: movido=%u dir_origen=%u dir_final=%u ms_origen_offset=%u ms_destino_offset=%u trozo=%u",
+                        movido, dir_origen, dir_final, ms_origen->offset_global, ms_destino->offset_global, trozo);
+
+
+                void* datos = leer_de_ms(km, ms_origen, desplazamiento_origen, trozo);
+                if(datos == NULL){
+                    log_error(km->logger, "Compactacion: Error al leer de MS origen=%u", dir_origen);
+                    break;
+                }
+
+                bool ok = escribir_en_ms(km, ms_destino, desplazamiento_final, datos, trozo);
+                free(datos);
+                if(!ok){
+                    log_error(km->logger, "Compactacion: Error al escribir en MS destino=%u", dir_final);
+                    break;
+                }
+
+                movido += trozo;
+            }
+            //5 actualizar tabla de segmentos de cada proc
+            seg->base = cursor;
+            seg->limite = cursor + tamanio;
+        }
+        cursor += tamanio;
+    }
+    list_destroy(todos);
+
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    log_info(km->logger, "##Fin compactacion");
+    t_paquete* ok = crear_paquete(KM_COMPACTACION_OK);
+    enviar_paquete(ok, socket_cliente);
+    eliminar_paquete(ok);
+
+    notificar_memoria_disponible(km);
 }
