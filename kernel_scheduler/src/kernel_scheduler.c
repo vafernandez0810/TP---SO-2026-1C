@@ -339,6 +339,22 @@ void atender_cpu(t_atender_cliente_args* args)
                 // Acá es donde le vas a mandar un paquete a Kernel Memory 
                 // para decirle "Che, liberá las estructuras del PID X que ya terminó".
                 // --------------------------------
+
+                //-------------------------------
+                //MOCKEADO PARA PROBAR EN KM
+                //-------------------------------
+
+                t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
+                agregar_a_paquete(p, &pcb_terminado->pid, sizeof(int));
+
+                pthread_mutex_lock(&mutex_comunicacion_memory);
+                enviar_paquete(p, ks->socket_kernel_memory);
+                eliminar_paquete(p);
+
+                t_list* resp = recibir_paquete(ks->socket_kernel_memory);
+                if (resp) list_destroy_and_destroy_elements(resp, free);
+                pthread_mutex_unlock(&mutex_comunicacion_memory);
+
                 break;
             }
 
@@ -563,7 +579,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 break;
             }
-
+            
             case MEM_ALLOC:
             {  
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
@@ -576,6 +592,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 // 2. CORRECCIÓN DE EMPAQUETADO: Pasamos la dirección (&) de las variables
                 t_paquete* datos = crear_paquete(MEM_ALLOC);
+                agregar_a_paquete(datos, &pcb_actual->pid, sizeof(int));//faltaba agregar el pid
                 agregar_a_paquete(datos, &id_segmento, sizeof(int));
                 agregar_a_paquete(datos, &tamanio, sizeof(int));
 
@@ -591,7 +608,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 // 4. CORRECCIÓN DE LÓGICA: codOp se recibe de la 'respuesta', no del 'paquete' original
                 int codOp = *(int*)list_get(respuesta, 0);
 
-                if(codOp != KM_SCALL_OK){
+                if(codOp != KM_OK){
                     log_error(ks->logger, "Error en MEM_ALLOC desde Kernel Memory");
                     list_destroy_and_destroy_elements(respuesta, free); // Limpiamos memoria
                     pthread_mutex_unlock(&mutex_comunicacion_memory);
@@ -619,9 +636,10 @@ void atender_cpu(t_atender_cliente_args* args)
                 sem_post(&sem_procesos_en_ready);
                 sem_post(&sem_cpu_libre);
                 
+                //falta devolver a cpu el proceso
                 break;
             }
-
+            
             case MEM_FREE:
             {  
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
@@ -647,7 +665,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 t_list* respuesta = recibir_paquete(ks->socket_kernel_memory);
                 int codOp = *(int*)list_get(respuesta, 0);
 
-                if(codOp != KM_SCALL_OK){
+                if(codOp != KM_OK){
                     log_error(ks->logger, "Error al hacer MEM_FREE en Kernel Memory");
                     list_destroy_and_destroy_elements(respuesta, free);
                     pthread_mutex_unlock(&mutex_comunicacion_memory);
@@ -681,7 +699,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 break;
             }
-           
+            
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);
