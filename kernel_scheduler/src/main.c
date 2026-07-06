@@ -19,20 +19,27 @@ pthread_mutex_t mutex_lista_mutexes;
 pthread_mutex_t mutex_lista_procesos_global;
 pthread_mutex_t mutex_lista_interfaces_io;
 pthread_mutex_t mutex_colas_multinivel;
+pthread_mutex_t mutex_respuesta_memoria = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t  cond_respuesta_memoria  = PTHREAD_COND_INITIALIZER;
 
 // LISTAS:
-t_list* lista_cpu;
-t_list* cola_new;
-t_list* cola_ready;
-t_list* cola_exit;
-t_list* lista_mutexes;
-t_list* lista_procesos_global;
-t_list* lista_interfaces_io;
+t_list*  lista_cpu;
+t_list*  cola_new;
+t_list*  cola_ready;
+t_list*  cola_exit;
+t_list*  lista_mutexes;
+t_list*  lista_procesos_global;
+t_list*  lista_interfaces_io;
 t_list** colas_multinivel; 
+t_list*  respuesta_memoria_pendiente = NULL;
 
 
 // CONTADORES:
 int pid_contador = -1;
+
+//BOOLS
+
+bool hay_respuesta_memoria = false;
 
 int main(int argc, char* argv[]) {
     
@@ -65,7 +72,7 @@ int main(int argc, char* argv[]) {
 
     // Se conecta con Kernel Memory
     enviar_conexion(ks);
-
+    iniciar_escucha_memoria(ks);
     // Inician los planificadores
     iniciar_hilos_planificadores(ks);
     
