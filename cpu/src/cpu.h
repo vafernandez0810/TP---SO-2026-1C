@@ -110,6 +110,10 @@ char * parsear_operacion_to_str(op_code* opCode);
 uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu );
 uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica, uint32_t tamanio);
 uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre);
+op_code validarOperacion(op_code operacion );
+
+void *leerEnMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFisica, uint32_t tamanio );
+void * escribirMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFisica, uint32_t tamanio, void *  valor );
 
 void op_noop        (t_cpu*, Instruccion*);
 void op_set         (t_cpu*, Instruccion*);

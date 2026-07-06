@@ -461,8 +461,12 @@ uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
         }
 
     }
+    if(segmento == NULL){
+        log_error(cpu->logger, "No encontre segmento");
+        return -1;
+    }
 
-    u_int32_t tamanio = segmento->base - segmento->limite;
+    u_int32_t tamanio =  segmento->limite- segmento->base ;
     if( numDesplazamineto >= tamanio){
         log_error(cpu->logger, "El numero de desplazamiento es mayor al tamaño");
         t_paquete* p = crear_paquete(SEG_FAULT);
@@ -475,16 +479,16 @@ uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
 } 
 
 uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica,uint32_t tamanio){ 
-    t_paquete* paquete = crear_paquete(KM_READ_MEM); // hay que cambiar el codigo de operacion con el codigo correspondiente
-    agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
+    t_paquete* paquete = crear_paquete(MS_READ); // hay que cambiar el codigo de operacion con el codigo correspondiente
+    // agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
     agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
-    enviar_paquete(paquete, cpu->socket_kernel_memory);
+    enviar_paquete(paquete, cpu->socket_memory);
     eliminar_paquete(paquete);
     //esperar respuesta
-    t_list* respKM = recibir_paquete(cpu->socket_kernel_memory);
+    t_list* respKM = recibir_paquete(cpu->socket_memory);
     uint32_t resp = *(uint32_t*) list_get(respKM,0);
-    if (resp == KM_RESPONSE_READ) {
+    if (resp == RESPONSE_MS_READ) {
         uint32_t valor = *(uint32_t*) list_get(respKM, 1);
         log_debug(cpu->logger, "llego el valor %d", valor);
         if (respKM) list_destroy_and_destroy_elements(respKM, free);
@@ -508,21 +512,61 @@ uint32_t obtener_tamanio_registro(t_cpu* cpu, char* nombre)
     return 0; // nombre inválido
 }
 
-// void leerDireccionStick(t_cpu * cpu){
-    
-    
-//     t_paquete* p = crear_paquete(MS_READ);
-//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-//     agregar_a_paquete(p, buf->stream, buf->size);
-//     eliminar_paquete(p);
+op_code validarOperacion(op_code operacion ){
+    if(operacion == MS_READ) return RESPONSE_MS_READ;
+    if(operacion == MS_WRITE) return RESPONSE_MS_WRITE_OK;
 
-// }
-// void escribirDireccionStick(t_cpu * cpu){
-    
-    
-//     t_paquete* p = crear_paquete(MS_READ);
-//     agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-//     agregar_a_paquete(p, buf->stream, buf->size);
-//     eliminar_paquete(p);
+    if(operacion == KM_READ_MEM) return KM_RESPONSE_READ;
+}
 
-// }
+void *leerEnMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFisica, uint32_t tamanio ){
+    t_paquete* paquete = crear_paquete(operacion); // hay que cambiar el codigo de operacion con el codigo correspondiente
+    // agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
+    agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    enviar_paquete(paquete,socket);
+    eliminar_paquete(paquete);
+
+    //esperar respuesta 
+    t_list* respMem = recibir_paquete(socket);
+    uint32_t resp = *(uint32_t*) list_get(respMem,0);
+
+    // uint32_t valor;
+    if (resp != validarOperacion(operacion)) {
+        log_error(cpu->logger, "Fallo lectura" );
+
+        return NULL;
+    }    
+
+    //copio el valor en el buffer
+    void* buffer = malloc(tamanio);
+    memcpy(buffer, list_get(respMem, 1), tamanio);
+
+    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, *(uint32_t *) buffer);
+    if (respMem) list_destroy_and_destroy_elements(respMem, free);
+    
+    return buffer;
+
+}
+
+void * escribirMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFisica, uint32_t tamanio, void * valor ){
+    
+    t_paquete *p = crear_paquete(operacion);
+    //direccion
+    agregar_a_paquete(p, &direFisica, sizeof(uint32_t) );
+    //tamanio
+    agregar_a_paquete(p, &tamanio, sizeof(uint32_t) );
+    //valor
+    agregar_a_paquete(p, valor,tamanio );
+
+    enviar_paquete(p, socket);
+    eliminar_paquete(p);
+
+    //respueta de confirmacion 
+    t_list* respMem = recibir_paquete(socket);
+    uint32_t resp = *(uint32_t*) list_get(respMem,0);
+    
+    if(validarOperacion(operacion) == resp){
+        log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, valor);
+    }
+}
