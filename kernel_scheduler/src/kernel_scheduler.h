@@ -47,6 +47,14 @@ extern pthread_cond_t  cond_respuesta_memoria;
 extern t_list*         respuesta_memoria_pendiente;
 extern bool            hay_respuesta_memoria;
 
+extern t_list* cola_susp_ready;
+extern pthread_mutex_t mutex_cola_susp_ready;
+
+extern pthread_mutex_t mutex_compactacion;
+extern pthread_cond_t  cond_compactacion;
+extern bool compactacion_en_curso;
+extern int  cpus_pendientes_desalojo;
+
 
 // ***ESTRUCTURAS***
 typedef struct {
@@ -63,6 +71,7 @@ typedef struct {
     char**    algoritmos_por_cola;
     int       cantidad_colas;
     bool      queue_preemption;
+    int       suspension_timeout;
 } t_kernel_scheduler;
 
 typedef struct {
@@ -107,7 +116,13 @@ typedef struct {
     int tiempo_ingreso_block;
     pthread_mutex_t mutex_pcb;   
     uint32_t direccion_logica_io; 
+    time_t momento_suspension;
 } t_pcb;
+
+typedef struct {
+    t_pcb* pcb;
+    t_kernel_scheduler* ks;
+} t_temporizador_susp_args;
 
 typedef struct {
     char* nombre;
@@ -175,6 +190,11 @@ char* pedir_lectura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio
 void pedir_escritura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, char* datos, t_kernel_scheduler* ks);
 void desalojar_todas_las_cpus(t_kernel_scheduler* ks, char* motivo);
 void finalizar_todos_los_procesos(t_kernel_scheduler* ks, char* motivo);
+void* temporizador_suspension_block(void* arg);
+int comparar_prioridad_desuspension(void* p1, void* p2);
+void intentar_desuspender_procesos(t_kernel_scheduler* ks);
+void desalojar_todas_las_cpus_menos(t_kernel_scheduler* ks, t_cpu* cpu_excluida, char* motivo);
+void ejecutar_compactacion(t_kernel_scheduler* ks, t_pcb* pcb_disparador, int id_segmento, int tamanio, t_cpu* cpu_disparadora);
 
 
 

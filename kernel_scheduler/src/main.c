@@ -21,6 +21,9 @@ pthread_mutex_t mutex_lista_interfaces_io;
 pthread_mutex_t mutex_colas_multinivel;
 pthread_mutex_t mutex_respuesta_memoria = PTHREAD_MUTEX_INITIALIZER;
 pthread_cond_t  cond_respuesta_memoria  = PTHREAD_COND_INITIALIZER;
+pthread_mutex_t mutex_cola_susp_ready = PTHREAD_MUTEX_INITIALIZER;
+pthread_mutex_t mutex_compactacion = PTHREAD_MUTEX_INITIALIZER;
+pthread_cond_t  cond_compactacion  = PTHREAD_COND_INITIALIZER;
 
 // LISTAS:
 t_list*  lista_cpu;
@@ -32,13 +35,15 @@ t_list*  lista_procesos_global;
 t_list*  lista_interfaces_io;
 t_list** colas_multinivel; 
 t_list*  respuesta_memoria_pendiente = NULL;
+t_list* cola_susp_ready = NULL; 
 
 
 // CONTADORES:
 int pid_contador = -1;
+int  cpus_pendientes_desalojo = 0;
 
 //BOOLS
-
+bool compactacion_en_curso = false;
 bool hay_respuesta_memoria = false;
 
 int main(int argc, char* argv[]) {

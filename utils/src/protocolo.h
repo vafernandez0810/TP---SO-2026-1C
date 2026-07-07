@@ -64,6 +64,8 @@ typedef enum
     KS_CPUS_DESALOJADAS,
     KM_LECTURA_DATOS,
     KM_ESCRITURA_DATOS,
+    KS_SUSPENDER_PROCESO,     
+    KS_DESUSPENDER_PROCESO,                      
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,
