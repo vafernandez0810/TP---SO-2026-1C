@@ -169,6 +169,7 @@ void aplicar_herencia_prioridad(t_pcb* pcb_dueno, int nueva_prioridad, t_kernel_
 void* atender_memory(void* arg);
 t_list* enviar_y_esperar_respuesta_memoria(t_paquete* paquete, t_kernel_scheduler* ks);
 void iniciar_escucha_memoria(t_kernel_scheduler* ks);
+void retomar_ejecucion_en_cpu(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
 
 
 

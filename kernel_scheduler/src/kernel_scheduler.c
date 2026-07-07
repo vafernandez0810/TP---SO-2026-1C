@@ -604,28 +604,16 @@ void atender_cpu(t_atender_cliente_args* args)
                 if(codOp != KM_OK){
                     log_error(ks->logger, "Error en MEM_ALLOC desde Kernel Memory");
                     list_destroy_and_destroy_elements(respuesta, free); // Limpiamos memoria
-                    pthread_mutex_unlock(&mutex_comunicacion_memory);
                     break; // Cambiamos return por break para no salir del thread
                 }
 
                 list_destroy_and_destroy_elements(respuesta, free);
 
-                pthread_mutex_lock(&mutex_lista_cpu);
-                nuevo_cpu->pcb_actual = NULL;
-                pthread_mutex_unlock(&mutex_lista_cpu);
-        
-                pthread_mutex_lock(&mutex_cola_ready);
-                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
-                pcb_actual->estado = ESTADO_READY;
-                list_add(cola_ready, pcb_actual);
-                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
-                pthread_mutex_unlock(&mutex_cola_ready);
-                
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
+
+                retomar_ejecucion_en_cpu(pcb_actual, nuevo_cpu, ks);
                 
-                sem_post(&sem_procesos_en_ready);
-                sem_post(&sem_cpu_libre);
-                
+                log_info(ks->logger, "## (%d) Pasa del estado READY al estado EXEC", pcb_actual->pid);
                 //falta devolver a cpu el proceso
                 break;
             }
@@ -649,31 +637,16 @@ void atender_cpu(t_atender_cliente_args* args)
                 if(codOp != KM_OK){
                     log_error(ks->logger, "Error al hacer MEM_FREE en Kernel Memory");
                     list_destroy_and_destroy_elements(respuesta, free);
-                    pthread_mutex_unlock(&mutex_comunicacion_memory);
                     break;
                 }
 
                 list_destroy_and_destroy_elements(respuesta, free);
-                pthread_mutex_unlock(&mutex_comunicacion_memory);
 
-                
-                pthread_mutex_lock(&mutex_cola_ready);
-                pthread_mutex_lock(&(pcb_actual->mutex_pcb));
-                pcb_actual->estado = ESTADO_READY;
-                list_add(cola_ready, pcb_actual);
-                pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
-                pthread_mutex_unlock(&mutex_cola_ready);
-                
                 log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado READY", pcb_actual->pid);
                 
-                
-                pthread_mutex_lock(&mutex_lista_cpu);
-                nuevo_cpu->pcb_actual = NULL;
-                pthread_mutex_unlock(&mutex_lista_cpu);
-                
-                
-                sem_post(&sem_procesos_en_ready);
-                sem_post(&sem_cpu_libre);
+                retomar_ejecucion_en_cpu(pcb_actual, nuevo_cpu, ks);
+
+                log_info(ks->logger, "## (%d) Pasa del estado READY al estado EXEC", pcb_actual->pid);
 
                 break;
             }
@@ -1667,4 +1640,16 @@ void iniciar_escucha_memoria(t_kernel_scheduler* ks)
     
     pthread_detach(hilo_memory);
     log_info(ks->logger, "Hilo Cartero (Escucha de Kernel Memory) iniciado en background");
+}
+
+// Devuelve la ejecución del proceso a la MISMA cpu que hizo la syscall de memoria
+void retomar_ejecucion_en_cpu(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks)
+{
+    t_paquete* paquete_retomar = crear_paquete(EXEC_PROCESS);
+    agregar_a_paquete(paquete_retomar, &pcb->pid, sizeof(int));
+    enviar_paquete(paquete_retomar, cpu->socket);
+    eliminar_paquete(paquete_retomar);
+
+    log_info(ks->logger, "## (%d) Retoma ejecución en CPU %d tras syscall de memoria",
+             pcb->pid, cpu->id_cpu);
 }

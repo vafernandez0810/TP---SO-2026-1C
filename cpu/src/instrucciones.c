@@ -99,32 +99,47 @@ void op_stdout(t_cpu* cpu, Instruccion* inst)
 
 void op_mutex_create(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_CREATE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+
 }
 
 void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
+
     t_paquete* p = crear_paquete(MUTEX_LOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+
+    cpu->ejecutando = false;
+
 }
 
 void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
 {
+    cpu->contexto->pc++;
+
+    enviar_contexto_a_km(cpu);
     t_paquete* p = crear_paquete(MUTEX_UNLOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-    cpu->contexto->pc++;
+    cpu->ejecutando = false;
+
 }
 
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
@@ -242,25 +257,24 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
 
 void op_sleep(t_cpu* cpu, Instruccion* inst)
 {
-    int64_t tiempo = leer_registro(cpu, inst->val1);
+    int tiempo = leer_registro(cpu, inst->val1);
     if (tiempo < 0) tiempo = atoi(inst->val1);
 
-    log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
+    log_info(cpu->logger, "## PID: %d - SLEEP %d", cpu->pid_proceso, tiempo);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
-    // Notificar al Scheduler: bloqueado por IO con el tiempo
-    t_paquete* p = crear_paquete(CPU_BLOQUEADO_IO);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    int motivo = MOTIVO_IO;
-    agregar_a_paquete(p, &motivo, sizeof(int));
-    uint32_t t32 = (uint32_t)tiempo;
-    agregar_a_paquete(p, &t32, sizeof(uint32_t));
+    t_paquete* p = crear_paquete(SLEEP); 
+    int t32 = (int)tiempo;
+    agregar_a_paquete(p, &t32, sizeof(int));
+    
+    cpu->ejecutando = false;
+    
+
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
-    cpu->ejecutando = false;
 }
 
 void op_stdin(t_cpu* cpu, Instruccion* inst)
@@ -285,23 +299,19 @@ void op_exit(t_cpu* cpu, Instruccion* inst)
     cpu->ejecutando = false;
 }
 
-void op_init_proc(t_cpu* cpu, Instruccion* inst)
-{
-    char* path = inst->val1;
+void op_init_proc(t_cpu* cpu, Instruccion* inst){
+    char * nombre = inst->val1;
     int prioridad = atoi(inst->val2);
-
-    log_info(cpu->logger, "## PID: %d - INIT_PROC %s prioridad %d", cpu->pid_proceso, path, prioridad);
+    t_paquete* paquete = crear_paquete(INIT_PROC);
+    agregar_a_paquete(paquete , nombre, strlen(nombre)+1);
+    agregar_a_paquete(paquete , &prioridad,sizeof(int) );
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-
-    t_paquete* p = crear_paquete(INIT_PROC);
-    agregar_a_paquete(p, path, strlen(path) + 1);
-    agregar_a_paquete(p, &prioridad, sizeof(int));
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-
+    // notificar_desalojo(cpu, INIT_PROC);
     cpu->ejecutando = false;
+    enviar_paquete(paquete, cpu->socket_scheduler);
+    
 }
 
 // Traduce dirección lógica a física usando la tabla de segmentos de la CPU.
