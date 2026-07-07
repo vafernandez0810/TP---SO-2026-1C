@@ -105,7 +105,8 @@ typedef struct {
     char* recurso_esperado; 
     t_paquete* paquete_io;       
     int tiempo_ingreso_block;
-    pthread_mutex_t mutex_pcb;    
+    pthread_mutex_t mutex_pcb;   
+    uint32_t direccion_logica_io; 
 } t_pcb;
 
 typedef struct {
@@ -170,6 +171,8 @@ void* atender_memory(void* arg);
 t_list* enviar_y_esperar_respuesta_memoria(t_paquete* paquete, t_kernel_scheduler* ks);
 void iniciar_escucha_memoria(t_kernel_scheduler* ks);
 void retomar_ejecucion_en_cpu(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
+char* pedir_lectura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, t_kernel_scheduler* ks);
+void pedir_escritura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, char* datos, t_kernel_scheduler* ks);
 
 
 

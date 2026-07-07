@@ -193,10 +193,6 @@ void atender_io(t_atender_cliente_args* args)
 
         if (paquete == NULL) {
             log_error(ks->logger, "La interfaz I/O '%s' se desconectó abruptamente", mi_interfaz->tipo);
-            
-            // TODO: Si quedan procesos trabados en mi_interfaz->cola_bloqueados, 
-            // deberías sacarlos y mandarlos a EXIT por falla de dispositivo.
-            
             close(socket_cliente);
             return; 
         }
@@ -207,22 +203,28 @@ void atender_io(t_atender_cliente_args* args)
         {
             case IO_DONE:
             {
-                // Extraemos el PID como un entero plano 'int' tal como pediste
                 int pid_finalizado = *(int*)list_get(paquete, 1);
 
-                // Tratamiento especial si la interfaz modificó datos (STDIN)
                 if (strcmp(mi_interfaz->tipo, "STDIN") == 0) {
-                    char* texto_ingresado = (char*)list_get(paquete, 2);
+                    
+                    // Extraemos el tamaño y el texto según el nuevo formato
+                    uint32_t tamanio = *(uint32_t*)list_get(paquete, 2);
+                    char* texto_ingresado = (char*)list_get(paquete, 3);
                     
                     log_info(ks->logger, "PID %d leyó por teclado: %s", pid_finalizado, texto_ingresado);
                     
-                    // --- PENDIENTE MÓDULO MEMORIA ---
-                    // En esta sección vas a empaquetar 'texto_ingresado' y mandárselo a
-                    // Kernel Memory para impactarlo físicamente en las páginas de la RAM.
-                    // --------------------------------
-                }
+                    t_pcb* pcb = buscar_pcb_por_pid(pid_finalizado);
+                    if (pcb != NULL) {
+                        pthread_mutex_lock(&pcb->mutex_pcb);
+                        uint32_t direccion_logica = pcb->direccion_logica_io;
+                        pthread_mutex_unlock(&pcb->mutex_pcb);
 
-                //log_info(ks->logger, "## Interfaz '%s' finalizó operación de PID %d", mi_interfaz->tipo, pid_finalizado);
+                        // Impactamos físicamente en las páginas de la RAM
+                        pedir_escritura_memoria(pid_finalizado, direccion_logica, tamanio, texto_ingresado, ks);
+                    } else {
+                        log_error(ks->logger, "IO_DONE de STDIN para un PID inexistente: %d", pid_finalizado);
+                    }
+                }
 
                 finalizar_io(mi_interfaz, ks);
 
@@ -508,34 +510,32 @@ void atender_cpu(t_atender_cliente_args* args)
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
 
                 if (pcb_actual == NULL) {
-                    log_error(ks->logger, "Llegó un IO_STDIN pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    log_error(ks->logger, "Llegó un STDIN pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
                     break;
                 }
 
-                // 1. Deserializamos lo que manda la CPU
-                char* tipo_interfaz = (char*)list_get(paquete, 1);
-                uint32_t size_a_leer = *(uint32_t*)list_get(paquete, 2);
-                
-                // (Nota: Si tu TP pide que la CPU mande direcciones físicas, acá 
-                // las extraerías y se las guardarías al PCB antes de bloquearlo)
+                // Mismo formato que SLEEP: [codOp, direccion_logica, tamaño]
+                uint32_t direccion_logica = *(uint32_t*)list_get(paquete, 1);
+                uint32_t size_a_leer      = *(uint32_t*)list_get(paquete, 2);
 
-                log_info(ks->logger, "## (%d) Solicitó IO_STDIN para '%s' (Size: %u)", 
-                         pcb_actual->pid, tipo_interfaz, size_a_leer);
+                log_info(ks->logger, "## (%d) - Solicitó syscall: STDIN", pcb_actual->pid);
 
-                // 2. Liberamos la CPU de inmediato (Toda Syscall bloqueante desaloja)
+                // Guardamos la dirección lógica: la vamos a necesitar recién cuando
+                // el usuario termine de tipear (en el IO_DONE, otro hilo).
+                pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                pcb_actual->direccion_logica_io = direccion_logica;
+                pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
 
-                // 3. Armamos el paquete EXACTO que espera recibir tu módulo I/O
-                // Fijate que usamos IO_REQUEST porque así lo configuraste en el switch del I/O
                 t_paquete* paquete_para_io = crear_paquete(IO_REQUEST);
                 agregar_a_paquete(paquete_para_io, &(pcb_actual->pid), sizeof(int));
                 agregar_a_paquete(paquete_para_io, &size_a_leer, sizeof(uint32_t));
 
-                // 4. Derivamos a la función acorazada. Ella decide si lo envía o lo guarda en el bolsillo.
-                solicitar_io(tipo_interfaz, pcb_actual, paquete_para_io, ks);
+                solicitar_io("STDIN", pcb_actual, paquete_para_io, ks);
 
                 break;
             }
@@ -545,38 +545,37 @@ void atender_cpu(t_atender_cliente_args* args)
                 t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
 
                 if (pcb_actual == NULL) {
-                    log_error(ks->logger, "Llegó un IO_STDOUT pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
+                    log_error(ks->logger, "Llegó un STDOUT pero la CPU %d no tenía proceso", nuevo_cpu->id_cpu);
                     break;
                 }
 
-                // 1. Deserializamos lo que manda la CPU
-                char* tipo_interfaz = (char*)list_get(paquete, 1);
-                uint32_t size_a_imprimir = *(uint32_t*)list_get(paquete, 2);
-                
-                // Asumo que tu CPU ya te manda el texto extraído, o que el Kernel 
-                // ya se lo pidió a Memoria en un paso previo.
-                char* texto_a_imprimir = (char*)list_get(paquete, 3); 
+                uint32_t direccion_logica = *(uint32_t*)list_get(paquete, 1);
+                uint32_t size_a_imprimir  = *(uint32_t*)list_get(paquete, 2);
+                int pid = pcb_actual->pid;
 
-                log_info(ks->logger, "## (%d) Solicitó IO_STDOUT para '%s' (Size: %u)", 
-                         pcb_actual->pid, tipo_interfaz, size_a_imprimir);
+                log_info(ks->logger, "## (%d) - Solicitó syscall: STDOUT", pid);
 
-                // 2. Liberamos la CPU
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
 
-                // 3. Armamos el paquete para el I/O
+                // Le pedimos los bytes a Kernel Memory (bloquea este hilo, no la CPU)
+                char* texto_a_imprimir = pedir_lectura_memoria(pid, direccion_logica, size_a_imprimir, ks);
+
+                if (texto_a_imprimir == NULL) {
+                    log_error(ks->logger, "## (%d) No se pudo leer memoria para STDOUT", pid);
+                    break;
+                }
+
                 t_paquete* paquete_para_io = crear_paquete(IO_REQUEST);
-                agregar_a_paquete(paquete_para_io, &(pcb_actual->pid), sizeof(int));
+                agregar_a_paquete(paquete_para_io, &pid, sizeof(int));
                 agregar_a_paquete(paquete_para_io, &size_a_imprimir, sizeof(uint32_t));
-                
-                // Agregamos el texto bruto. Tu I/O ya está preparado para hacerle el malloc y ponerle el '\0'
-                agregar_a_paquete(paquete_para_io, texto_a_imprimir, size_a_imprimir); 
+                agregar_a_paquete(paquete_para_io, texto_a_imprimir, size_a_imprimir);
 
-                // 4. Derivamos la lógica
-                solicitar_io(tipo_interfaz, pcb_actual, paquete_para_io, ks);
+                solicitar_io("STDOUT", pcb_actual, paquete_para_io, ks);
 
+                free(texto_a_imprimir);
                 break;
             }
             
@@ -705,6 +704,7 @@ t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script)
     nuevo_pcb->tiempo_ingreso_block = 0;
     nuevo_pcb->path_script          = path_script;
     nuevo_pcb->paquete_io           = NULL;
+    nuevo_pcb->direccion_logica_io  = 0;
 
     pthread_mutex_init(&(nuevo_pcb->mutex_pcb), NULL);
 
@@ -1653,3 +1653,49 @@ void retomar_ejecucion_en_cpu(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks)
     log_info(ks->logger, "## (%d) Retoma ejecución en CPU %d tras syscall de memoria",
              pcb->pid, cpu->id_cpu);
 }
+
+// Pide a Kernel Memory los bytes de una dirección lógica (para STDOUT)
+char* pedir_lectura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, t_kernel_scheduler* ks)
+{
+    t_paquete* pedido = crear_paquete(KM_LECTURA_DATOS);
+    agregar_a_paquete(pedido, &pid, sizeof(int));
+    agregar_a_paquete(pedido, &direccion_logica, sizeof(uint32_t));
+    agregar_a_paquete(pedido, &tamanio, sizeof(uint32_t));
+
+    t_list* respuesta = enviar_y_esperar_respuesta_memoria(pedido, ks);
+    int codOp_resp = *(int*)list_get(respuesta, 0);
+
+    if (codOp_resp != KM_OK) {
+        log_error(ks->logger, "## (%d) Error de Kernel Memory al leer para STDOUT", pid);
+        list_destroy_and_destroy_elements(respuesta, free);
+        return NULL;
+    }
+
+    // Asumimos que el 2do elemento del paquete de respuesta son los bytes leídos
+    char* origen = (char*)list_get(respuesta, 1);
+    char* datos = malloc(tamanio);
+    memcpy(datos, origen, tamanio);
+
+    list_destroy_and_destroy_elements(respuesta, free);
+    return datos;
+}
+
+// Pide a Kernel Memory que escriba bytes en una dirección lógica (para STDIN)
+void pedir_escritura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, char* datos, t_kernel_scheduler* ks)
+{
+    t_paquete* pedido = crear_paquete(KM_ESCRITURA_DATOS);
+    agregar_a_paquete(pedido, &pid, sizeof(int));
+    agregar_a_paquete(pedido, &direccion_logica, sizeof(uint32_t));
+    agregar_a_paquete(pedido, &tamanio, sizeof(uint32_t));
+    agregar_a_paquete(pedido, datos, tamanio);
+
+    t_list* respuesta = enviar_y_esperar_respuesta_memoria(pedido, ks);
+    int codOp_resp = *(int*)list_get(respuesta, 0);
+
+    if (codOp_resp != KM_OK) {
+        log_error(ks->logger, "## (%d) Error de Kernel Memory al escribir STDIN", pid);
+    }
+
+    list_destroy_and_destroy_elements(respuesta, free);
+}
+

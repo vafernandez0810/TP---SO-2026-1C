@@ -61,9 +61,10 @@ void ejecutar_stdin(t_io* io, int socket_ks, int pid, uint32_t size)
 
     log_info(io->logger, "## PID: %d - Fin de IO", pid);
 
-    /* notificar KS con los datos leidos (exactamente 'size' bytes) */
+    /* notificar KS con los datos leidos y el tamaño explícito */
     t_paquete* done = crear_paquete(IO_DONE);
     agregar_a_paquete(done, &pid, sizeof(int));
+    agregar_a_paquete(done, &size, sizeof(uint32_t)); // EL FIX: mandamos el tamaño
     agregar_a_paquete(done, buffer, size);
     enviar_paquete(done, socket_ks);
     eliminar_paquete(done);
@@ -121,10 +122,10 @@ void enviar_conexion(t_io* io)
         int codOp = *(int*)list_get(paquete, 0);
 
         switch (codOp) {
-
-            int pid = *(int*)list_get(paquete, 1);
             
             case IO_REQUEST: {
+                // CORRECCIÓN: El PID se extrae DENTRO del scope del case
+                int pid = *(int*)list_get(paquete, 1);
 
                 if (strcmp(io->tipo, "SLEEP") == 0) {
                     int tiempo_ms = *(int*)list_get(paquete, 2);
@@ -142,7 +143,7 @@ void enviar_conexion(t_io* io)
                 } else {
                     log_error(io->logger, "Tipo de IO desconocido: %s", io->tipo);
                 }
-                break; // Rompemos el switch para que el list_destroy final limpie todo
+                break;
             }
 
             case PEDIDO_DESCONEXION:
