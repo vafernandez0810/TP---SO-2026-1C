@@ -173,6 +173,8 @@ void iniciar_escucha_memoria(t_kernel_scheduler* ks);
 void retomar_ejecucion_en_cpu(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
 char* pedir_lectura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, t_kernel_scheduler* ks);
 void pedir_escritura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, char* datos, t_kernel_scheduler* ks);
+void desalojar_todas_las_cpus(t_kernel_scheduler* ks, char* motivo);
+void finalizar_todos_los_procesos(t_kernel_scheduler* ks, char* motivo);
 
 
 

@@ -321,41 +321,47 @@ void atender_cpu(t_atender_cliente_args* args)
                     break;
                 }
 
+                int pid_terminado = pcb_terminado->pid;
+
                 pthread_mutex_lock(&mutex_cola_exit);
                 pthread_mutex_lock(&pcb_terminado->mutex_pcb);
                 pcb_terminado->estado = ESTADO_EXIT;
                 list_add(cola_exit, pcb_terminado);
-                pthread_mutex_unlock(&mutex_cola_exit);
                 pthread_mutex_unlock(&pcb_terminado->mutex_pcb);
+                pthread_mutex_unlock(&mutex_cola_exit);
 
-                
-                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pcb_terminado->pid);
-
+                log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pid_terminado);
 
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
 
-                // --- PENDIENTE PARA EL FUTURO ---
-                // Acá es donde le vas a mandar un paquete a Kernel Memory 
-                // para decirle "Che, liberá las estructuras del PID X que ya terminó".
-                // --------------------------------
-
-                //-------------------------------
-                //MOCKEADO PARA PROBAR EN KM
-                //-------------------------------
-
+                // Le pedimos a Kernel Memory que libere segmentos, contexto e instrucciones del PID
                 t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
-                agregar_a_paquete(p, &pcb_terminado->pid, sizeof(int));
+                agregar_a_paquete(p, &pid_terminado, sizeof(int));
 
-                pthread_mutex_lock(&mutex_comunicacion_memory);
-                enviar_paquete(p, ks->socket_kernel_memory);
-                eliminar_paquete(p);
+                t_list* resp = enviar_y_esperar_respuesta_memoria(p, ks);
+                int codOp_resp = *(int*)list_get(resp, 0);
 
-                t_list* resp = recibir_paquete(ks->socket_kernel_memory);
-                if (resp) list_destroy_and_destroy_elements(resp, free);
-                pthread_mutex_unlock(&mutex_comunicacion_memory);
+                if (codOp_resp != KM_OK) {
+                    log_error(ks->logger, "## (%d) Kernel Memory no pudo liberar sus estructuras", pid_terminado);
+                }
+                list_destroy_and_destroy_elements(resp, free);
+
+                // Ahora sí lo sacamos de todas las estructuras administrativas del KS y lo liberamos
+                pthread_mutex_lock(&mutex_cola_exit);
+                list_remove_element(cola_exit, pcb_terminado);
+                pthread_mutex_unlock(&mutex_cola_exit);
+
+                pthread_mutex_lock(&mutex_lista_procesos_global);
+                list_remove_element(lista_procesos_global, pcb_terminado);
+                pthread_mutex_unlock(&mutex_lista_procesos_global);
+
+                log_info(ks->logger, "## (%d) finalizó su ejecución con motivo de EXIT", pid_terminado);
+
+                pthread_mutex_destroy(&pcb_terminado->mutex_pcb);
+                free(pcb_terminado);
 
                 break;
             }
@@ -1555,16 +1561,20 @@ void* atender_memory(void* arg)
         {
             // ---- Notificaciones asincrónicas: Memory las manda por su cuenta ----
 
-            /*
-            case KM_MEMORIA_CORRUPTA:
-            {
-                log_error(ks->logger, "## Memoria corrupta detectada - Finalizando por BSOD");
-                // TODO: recorrer lista_procesos_global y finalizar todos los PCB
-                // luego cerrar sockets y salir del Kernel Scheduler
-                list_destroy_and_destroy_elements(paquete, free);
-                exit(EXIT_FAILURE);
-            }
+            case KM_BSOD:
+                {
+                    log_error(ks->logger, "## Memoria corrupta detectada");
 
+                    desalojar_todas_las_cpus(ks, "BSOD (memoria corrupta)");
+                    finalizar_todos_los_procesos(ks, "BSOD");
+
+                    list_destroy_and_destroy_elements(paquete, free);
+
+                    log_info(ks->logger, "## Kernel Scheduler finaliza su ejecución - Motivo: Blue Screen of Death (BSOD)");
+                    exit(EXIT_FAILURE);
+                }
+            
+            /*
             case KM_MEMORIA_DISPONIBLE:
             {
                 log_info(ks->logger, "## Kernel Memory notificó más memoria disponible");
@@ -1699,3 +1709,43 @@ void pedir_escritura_memoria(int pid, uint32_t direccion_logica, uint32_t tamani
     list_destroy_and_destroy_elements(respuesta, free);
 }
 
+// Interrumpe a toda CPU que tenga un proceso asignado. FALTA ESPERAR RESPUESTA DE KM PARA REEUTILIZAR EN COMPACTACIÓN
+void desalojar_todas_las_cpus(t_kernel_scheduler* ks, char* motivo)
+{
+    pthread_mutex_lock(&mutex_lista_cpu);
+
+    for (int i = 0; i < list_size(lista_cpu); i++) {
+        t_cpu* cpu_aux = list_get(lista_cpu, i);
+
+        if (cpu_aux->pcb_actual != NULL) {
+            int pid = cpu_aux->pcb_actual->pid;
+
+            t_paquete* p = crear_paquete(INTERRUPCION);
+            agregar_a_paquete(p, &pid, sizeof(int));
+            enviar_paquete(p, cpu_aux->socket);
+            eliminar_paquete(p);
+
+            log_info(ks->logger, "## (%d) - Desalojado por %s", pid, motivo);
+        }
+    }
+
+    pthread_mutex_unlock(&mutex_lista_cpu);
+}
+
+// Marca como EXIT y loguea a TODOS los procesos del sistema.
+void finalizar_todos_los_procesos(t_kernel_scheduler* ks, char* motivo)
+{
+    pthread_mutex_lock(&mutex_lista_procesos_global);
+
+    for (int i = 0; i < list_size(lista_procesos_global); i++) {
+        t_pcb* pcb = list_get(lista_procesos_global, i);
+
+        pthread_mutex_lock(&pcb->mutex_pcb);
+        pcb->estado = ESTADO_EXIT;
+        pthread_mutex_unlock(&pcb->mutex_pcb);
+
+        log_info(ks->logger, "## (%d) finalizó su ejecución con motivo de %s", pcb->pid, motivo);
+    }
+
+    pthread_mutex_unlock(&mutex_lista_procesos_global);
+}
