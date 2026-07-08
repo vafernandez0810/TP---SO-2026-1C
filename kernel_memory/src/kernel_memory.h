@@ -76,7 +76,6 @@ typedef struct {
     uint32_t base;
 } t_hueco;
 
-
 //inicio y confirmacion
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
 void verificar_kernel_memory(t_kernel_memory* km);
@@ -85,43 +84,35 @@ void verificar_kernel_memory(t_kernel_memory* km);
 void atender_conexiones(t_kernel_memory* km);
 void* hilo_atender_cliente(void* arg);
 
-// Handlers para atender distintos modulos(loop recv + procesado). 
+// Handlers(loop recv + procesado). 
 void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente);
 void atender_swap(t_kernel_memory* km, int socket_cliente);
 void atender_memory_stick(t_kernel_memory* km, int socket_cliente);
 void atender_cpu(t_kernel_memory* km, int socket_cliente);
 
-//handlers para KS
+//KS
 void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
-void manejar_free_space_query(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete); //crear segmento 
+void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_compactacion(t_kernel_memory* km, int socket_cliente);
 void notificar_memoria_disponible(t_kernel_memory* km);
 void notificar_bsod(t_kernel_memory* km);
-void manejar_compactacion(t_kernel_memory* km, int socket_cliente);
 
 
-//handlers para CPU
+//CPU
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
 void manejar_get_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
-void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete); //crear segmento 
-void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete);
-
-//TODO: estos dos son de KS y CPU
-void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
-void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
 //Memory sticks
-//t_memory_stick_km* registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
 void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
 t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
 bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio);
 void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
-
-
-//KS
-
 
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);

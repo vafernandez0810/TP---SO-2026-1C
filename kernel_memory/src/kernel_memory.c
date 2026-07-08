@@ -192,7 +192,6 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
-                /*
             case KM_READ_MEM:
                 log_info(km->logger, "KM_READ_MEM recibido (ks)");
                 manejar_read_mem(km, socket_cliente, paquete);
@@ -201,7 +200,6 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "KM_WRITE_MEM recibido (ks)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
-                */
             case MEM_ALLOC:
                 log_info(km->logger, "KM_MEM_ALLOC recibido (ks)");
                 manejar_mem_alloc(km, socket_cliente, paquete);
@@ -391,16 +389,12 @@ void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t ta
     km->memoria_total += tamanio;
     pthread_mutex_unlock(&km->mutex_memoria_total);
 
-
     pthread_mutex_lock(&km->mutex_memory_sticks);
     list_add(km->memory_sticks, nuevo_ms);
     pthread_mutex_unlock(&km->mutex_memory_sticks);
 
-    
-
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
-
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
@@ -421,9 +415,6 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 //list_destroy_and_destroy_elements(paquete, free);
                 //log_info(km->logger, "## CPU %d Conectada", id_recibido);
                 //break;
-            case CPU_KM_REQUEST:
-                log_info(km->logger, "CPU_KM_REQUEST recibido");
-                break;
             case KM_FETCH_INSTRUCTION:
                 log_info(km->logger, "KM_FETCH_INSTRUCTION recibido");
                 manejar_fetch_instruction(km, socket_cliente, paquete);
@@ -436,6 +427,7 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 log_info(km->logger, "kM_SET_CONTEXTO recibido");
                 manejar_set_contexto(km, socket_cliente, paquete);
                 break;
+                /* las habia hecho para movin movout pero son directas CPU->MS
             case KM_READ_MEM:
                 log_info(km->logger, "KM_READ_MEM recibido (cpu)");
                 manejar_read_mem(km, socket_cliente, paquete);
@@ -444,6 +436,7 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 log_info(km->logger, "KM_WRITE_MEM recibido (cpu)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
+                */
             default:
                 log_info(km->logger, "CPU opcode desconocido: %d", codOp);
                 break;
@@ -564,7 +557,7 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);
+    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);//TODO viene dir logica
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
     uint32_t leido = 0;
 
@@ -646,7 +639,7 @@ void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion
 
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);
+    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2); //TODO viene dir logica
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
     void* datos = list_get(paquete, 4);
     uint32_t escrito = 0;
