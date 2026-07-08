@@ -22,6 +22,10 @@ typedef struct {
     t_list*  procesos;
     t_list*  memory_sticks;
     uint32_t memoria_total;
+    bool operacion_exclusiva_en_curso;
+    pthread_mutex_t mutex_op_exclusiva;
+    pthread_cond_t cond_op_exclusiva;
+    pthread_mutex_t mutex_socket_ks;
     pthread_mutex_t mutex_memoria_total;
     pthread_mutex_t mutex_procesos;  
     pthread_mutex_t mutex_memory_sticks;  
