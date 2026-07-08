@@ -137,12 +137,13 @@ void enviar_conexion(t_memory_stick* ms){
 
     t_paquete* paquete = crear_paquete(MS_HANDSHAKE);  
     enviar_paquete(paquete, socket_kernel_memory);
-    log_info(ms->logger, "Handshake y tamanio enviado a Kernel Memory");
+    log_info(ms->logger, "Handshake enviado a Kernel Memory");
     eliminar_paquete(paquete);
 
     t_paquete* paqueteSize = crear_paquete(MS_SIZE);
     agregar_a_paquete(paqueteSize, &(ms->tamanio), sizeof(uint32_t)); 
     enviar_paquete(paqueteSize, socket_kernel_memory);
+    log_info(ms->logger, "Tamanio enviado a Kernel Memory");
     eliminar_paquete(paqueteSize);
 
     t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));

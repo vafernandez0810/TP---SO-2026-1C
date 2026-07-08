@@ -101,6 +101,14 @@ typedef enum
     //MS
     MS_READ,
     MS_WRITE,
+
+    //SWAP
+    SWAP_TAMANIOS,
+    SWAP_READ,
+    SWAP_WRITE,
+    SWAP_RESPONSE_READ,
+    SWAP_RESPONSE_WRITE_OK,
+    
 } op_code;
 
 #endif 
