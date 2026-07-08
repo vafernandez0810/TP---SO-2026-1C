@@ -6,6 +6,13 @@
 #include "utils.h"
 #include "contexto.h" 
 
+typedef struct {
+    int socket_swap;
+    int swap_file_size;
+    int block_size;
+    int blocks_count;
+    pthread_mutex_t mutex_swap;
+} t_swap_km;
 
 typedef struct {
     t_log*    logger;         
@@ -22,6 +29,7 @@ typedef struct {
     t_list*  procesos;
     t_list*  memory_sticks;
     uint32_t memoria_total;
+    t_swap_km* swap;
     bool operacion_exclusiva_en_curso;
     pthread_mutex_t mutex_op_exclusiva;
     pthread_cond_t cond_op_exclusiva;

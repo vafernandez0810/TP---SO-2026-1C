@@ -74,6 +74,8 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
     km->memoria_total = 0;
     km->operacion_exclusiva_en_curso = false;
 
+    km->swap = malloc(sizeof(t_swap_km));
+
     pthread_mutex_init(&km->mutex_procesos, NULL);
     pthread_mutex_init(&km->mutex_memory_sticks, NULL);
     pthread_mutex_init(&km->mutex_memoria_total, NULL);
@@ -270,30 +272,31 @@ void manejar_crear_proceso(t_kernel_memory* km, int socket_cliente, t_list* paqu
 void atender_swap(t_kernel_memory* km, int socket_cliente){
     log_info(km->logger, "## SWAP Conectado");
 
-    while(1){
-        t_list* paquete = recibir_paquete(socket_cliente);
-
-        if (paquete == NULL) {
-            log_error(km->logger, "SWAP se desconectó");
-            close(socket_cliente);
-            return;
-        }
-
-        int codOp = *(int*)list_get(paquete, 0);
-
-        switch(codOp)
-        {
-            case SWAP_REQUEST:
-                log_info(km->logger, "SWAP_REQUEST recibido");
-                break;
-
-            default:
-                log_info(km->logger, "SWAP opcode desconocido: %d", codOp);
-                break;
-        }
-
-        list_destroy_and_destroy_elements(paquete, free);
+    t_list* paquete = recibir_paquete(socket_cliente);
+    if(paquete == NULL){
+        log_error(km->logger, "SWAP se desconectó antes de registrar");
+        close(socket_cliente);
+        return;
     }
+
+    int codOp = *(int*) list_get(paquete, 0);
+    if(codOp != SWAP_TAMANIOS){
+        log_error(km->logger, "Se esperaba SWAP_TAMANIOS y llegó: %d", codOp);
+        list_destroy_and_destroy_elements(paquete, free);
+        close(socket_cliente);
+        return;
+    }
+
+    int swap_file_size = *(int*) list_get(paquete, 1);
+    int block_size = *(int*) list_get(paquete, 2);
+    list_destroy_and_destroy_elements(paquete, free);
+
+    km->swap->socket_swap = socket_cliente;
+    km->swap->swap_file_size = swap_file_size;
+    km->swap->block_size = block_size;
+    pthread_mutex_init(&km->swap->mutex_swap, NULL);
+
+    log_info(km->logger, "## SWAP registrado: swap_file_size=%d, block_size=%d", swap_file_size, block_size);
 }
 
 // MS nunca tiene iniciativa propia, no tiene sentido que KM espere un codOp de el
