@@ -362,7 +362,7 @@ void op_sleep(t_cpu *cpu, Instruccion *inst)
 
 void op_stdin(t_cpu *cpu, Instruccion *inst)
 {
-    uint32_t val = leer_registro(cpu, inst->val1);
+    uint32_t val1 = leer_registro(cpu, inst->val1);
     uint32_t val2 = leer_registro(cpu, inst->val2);
 
     t_paquete *p = crear_paquete(STDIN);
