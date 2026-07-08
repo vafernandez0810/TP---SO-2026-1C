@@ -114,7 +114,7 @@ void op_copy_memory(t_cpu *cpu, Instruccion *inst)
 {   
     cpu->contexto->pc++;
     //obtengo las direcciones
-    uint32_t cantBytes = getRegistro(cpu, inst->val1);
+    uint32_t cantBytes = leer_registro(cpu, inst->val1);
 
     //traduzco ambas direcciones
     uint32_t direFisicaSI = calcularDireccion(cpu->contexto->si, cpu);
@@ -148,7 +148,7 @@ void op_copy_memory(t_cpu *cpu, Instruccion *inst)
     void* buffer = malloc(cantBytes);
     memcpy(buffer, list_get(respKM, 1), cantBytes);
 
-    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisicaSI, buffer);
+    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisicaSI, *(uint32_t*)buffer);
     if (respKM) list_destroy_and_destroy_elements(respKM, free);
     
 
@@ -338,26 +338,23 @@ void op_mem_free(t_cpu *cpu, Instruccion *instruccion)
 
 void op_sleep(t_cpu *cpu, Instruccion *inst)
 {
-    uint32_t tiempo = leer_registro(cpu, inst->val1);
-    if (tiempo < 0)
-        tiempo = atoi(inst->val1);
+    int tiempo = leer_registro(cpu, inst->val1);
+    if (tiempo < 0) tiempo = atoi(inst->val1);
 
-    log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
+    log_info(cpu->logger, "## PID: %d - SLEEP %d", cpu->pid_proceso, tiempo);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
-    // Notificar al Scheduler: bloqueado por IO con el tiempo
-    t_paquete *p = crear_paquete(CPU_BLOQUEADO_IO);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    int motivo = MOTIVO_IO;
-    agregar_a_paquete(p, &motivo, sizeof(int));
-    uint32_t t32 = (uint32_t)tiempo;
-    agregar_a_paquete(p, &t32, sizeof(uint32_t));
+    t_paquete* p = crear_paquete(SLEEP); 
+    int t32 = (int)tiempo;
+    agregar_a_paquete(p, &t32, sizeof(int));
+    
+    cpu->ejecutando = false;
+    
+
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
-
-    cpu->ejecutando = false;
 }
 
 void op_stdin(t_cpu *cpu, Instruccion *inst)

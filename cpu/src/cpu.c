@@ -567,6 +567,6 @@ void * escribirMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t dire
     uint32_t resp = *(uint32_t*) list_get(respMem,0);
     
     if(validarOperacion(operacion) == resp){
-        log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, valor);
+        log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica,  *(uint32_t*)valor);
     }
 }
