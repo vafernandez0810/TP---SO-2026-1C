@@ -104,11 +104,11 @@ void atender_cpu(t_memory_stick* ms, int socket_cliente){
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
             //TODO resolver CPU_ID
-            //case CPU_ID:
-                //int id_recibido = *(int*)list_get(paquete, 1);
-                //log_info(ms->logger, "## CPU %d Conectada", id_recibido);
-                //list_destroy_and_destroy_elements(paquete, free);
-                //break;
+            case CPU_ID:{
+                int id_recibido = *(int*)list_get(paquete, 1);
+                log_info(ms->logger, "## CPU %d Conectada", id_recibido);
+                break;
+            }
             case MS_READ:
                 log_info(ms->logger, "CPU quiere leer");
                 manejar_read(ms, socket_cliente, paquete);
