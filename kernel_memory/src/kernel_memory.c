@@ -32,6 +32,13 @@ static void enviar_a_ks(t_kernel_memory* km, t_paquete* paquete) {
     eliminar_paquete(paquete);
 }
 
+static void enviar_a_cpu(t_cpu_km* cpu, t_paquete* paquete){
+    pthread_mutex_lock(&cpu->mutex_cpu);
+    enviar_paquete(paquete, cpu->socket_cpu);
+    pthread_mutex_unlock(&cpu->mutex_cpu);
+    eliminar_paquete(paquete);
+}
+
 static void iniciar_operacion_exclusiva(t_kernel_memory* km) {
     pthread_mutex_lock(&km->mutex_op_exclusiva);
     km->operacion_exclusiva_en_curso = true;
@@ -76,12 +83,15 @@ t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[])
 
     km->swap = malloc(sizeof(t_swap_km));
 
+    km->cpus = list_create();
+    pthread_mutex_init(&km->mutex_cpus, NULL);
+
     pthread_mutex_init(&km->mutex_procesos, NULL);
     pthread_mutex_init(&km->mutex_memory_sticks, NULL);
     pthread_mutex_init(&km->mutex_memoria_total, NULL);
     pthread_mutex_init(&km->mutex_socket_ks, NULL);
     pthread_mutex_init(&km->mutex_op_exclusiva, NULL);
-    pthread_mutex_init(&km->cond_op_exclusiva, NULL);
+    pthread_cond_init(&km->cond_op_exclusiva, NULL);
 
     return km;
 }
@@ -308,17 +318,19 @@ void atender_memory_stick(t_kernel_memory* km, int socket_cliente){
     }
 
     int codOp = *(int*)list_get(paquete, 0);
-    if (codOp != MS_SIZE) {
-        log_error(km->logger, "Se esperaba MS_SIZE y llegó: %d", codOp);
+    if (codOp != MS_INFO) {
+        log_error(km->logger, "Se esperaba MS_INFO y llegó: %d", codOp);
         list_destroy_and_destroy_elements(paquete, free);
         close(socket_cliente);
         return;
     }
 
     uint32_t tamanio = *(uint32_t*) list_get(paquete, 1);
+    char* ip = (char*) list_get(paquete, 2);
+    char* puerto = (char*) list_get(paquete, 3);
     list_destroy_and_destroy_elements(paquete, free);
 
-    registrar_memory_stick(km, socket_cliente, tamanio);
+    registrar_memory_stick(km, socket_cliente, tamanio, ip, puerto);
 
     notificar_memoria_disponible(km);
     /* TODO considerar el manejo de desconexion desde el recv del leer/escribir/copiar
@@ -351,6 +363,8 @@ void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms){
     pthread_mutex_unlock(&km->mutex_memory_sticks);
 
     pthread_mutex_destroy(&ms->mutex_ms);
+    free(ms->ip);
+    free(ms->puerto);
     close(ms->socket_ms);//TODO resolver este socket cliente
     free(ms);
 
@@ -378,10 +392,12 @@ void notificar_bsod(t_kernel_memory* km){
     enviar_a_ks(km, paquete);
 }
 
-void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio){
+void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio, char* ip, char* puerto){
     t_memory_stick_km* nuevo_ms = malloc(sizeof(t_memory_stick_km));
     nuevo_ms ->socket_ms = socket_cliente;
     nuevo_ms ->tamanio = tamanio;
+    nuevo_ms->ip = strdup(ip);
+    nuevo_ms->puerto = strdup(puerto);
     pthread_mutex_init(&nuevo_ms -> mutex_ms, NULL);
 
     pthread_mutex_lock(&km->mutex_memoria_total);
@@ -398,23 +414,20 @@ void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t ta
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
-
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
             log_error(km->logger, "CPU se desconectó");
-            close(socket_cliente);
+            manejar_desconexion_cpu(km, socket_cliente);
             return;
         }
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
-            //TODO recibir el CPU
-            //case CPU_ID:
-              //  int id_recibido = *(int*)list_get(paquete, 1);
-                //list_destroy_and_destroy_elements(paquete, free);
-                //log_info(km->logger, "## CPU %d Conectada", id_recibido);
-                //break;
+            case CPU_ID:
+                log_info(km->logger, "CPU_ID recibido");
+                registrar_cpu(km, socket_cliente, paquete);
+                break;
             case KM_FETCH_INSTRUCTION:
                 log_info(km->logger, "KM_FETCH_INSTRUCTION recibido");
                 manejar_fetch_instruction(km, socket_cliente, paquete);
@@ -445,6 +458,81 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
     }
 }
 
+void registrar_cpu(t_kernel_memory*km, int socket_cliente, t_list* paquete){
+    int cpu_id = *(int*) list_get(paquete, 1);
+
+    t_cpu_km* cpu = malloc(sizeof(t_cpu_km));
+    cpu->id = cpu_id;
+    cpu->socket_cpu = socket_cliente;
+    pthread_mutex_init(&cpu->mutex_cpu, NULL);  
+
+    pthread_mutex_lock(&km->mutex_cpus);
+    list_add(km->cpus, cpu);
+    pthread_mutex_unlock(&km->mutex_cpus);
+    
+    pthread_mutex_lock(&km->mutex_memory_sticks);
+    for (int i = 0; i < list_size(km->memory_sticks); i++){
+        t_memory_stick_km* ms = list_get(km->memory_sticks, i);
+        notificar_ms_cpu(km, cpu, ms);
+    }
+    pthread_mutex_unlock(&km->mutex_memory_sticks);
+
+    log_info(km->logger, "## CPU %d Conectada", cpu_id);
+    
+}
+
+void notificar_ms_cpu(t_kernel_memory* km, t_cpu_km* cpu, t_memory_stick_km* ms){
+    pthread_mutex_lock(&km->mutex_cpus);
+    for (int i = 0; i < list_size(km->cpus); i++){
+        t_cpu_km* c = list_get(km->cpus, i);
+        t_paquete* paquete = crear_paquete(MS_CONECTADO);
+        agregar_a_paquete(paquete, ms->ip, strlen(ms->ip) + 1);
+        agregar_a_paquete(paquete, ms->puerto, strlen(ms->puerto) + 1);
+        agregar_a_paquete(paquete, &ms->tamanio, sizeof(uint32_t));
+        agregar_a_paquete(paquete, &ms->offset_global, sizeof(uint32_t));
+        enviar_a_cpu(c, paquete);
+    }
+    pthread_mutex_unlock(&km->mutex_cpus);
+}
+
+t_cpu_km* buscar_cpu(t_kernel_memory* km, int socket){
+    t_cpu_km* resultado = NULL;
+    pthread_mutex_lock(&km->mutex_cpus);
+    for(int i =0; i< list_size(km->cpus); i++){
+        t_cpu_km* cpu = list_get(km->cpus, i);
+        if(cpu->socket_cpu == socket){
+            resultado = cpu;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_cpus);
+    return resultado;
+}
+
+void manejar_desconexion_cpu(t_kernel_memory* km, int socket_cliente){
+    t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
+    if (cpu == NULL) {
+        log_error(km->logger, "Desconexión de CPU con socket %d, pero no estaba registrada", socket_cliente);
+        close(socket_cliente);
+        return;
+    }
+
+    log_error(km->logger, "## CPU ID: %d se desconectó", cpu->id);
+
+    pthread_mutex_lock(&km->mutex_cpus);
+    for(int i=0; i < list_size(km->cpus); i++){
+        if(list_get(km->cpus, i) == cpu){
+            list_remove(km->cpus, i);
+            break;
+        }
+    }
+    pthread_mutex_unlock(&km->mutex_cpus);
+
+    pthread_mutex_destroy(&cpu->mutex_cpu);
+    close(cpu->socket_cpu);
+    free(cpu);
+}
+
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete){
     int pid_fetch = *(int*) list_get(paquete,1);
     uint32_t pc = *(uint32_t*) list_get(paquete,2);
@@ -472,24 +560,34 @@ void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* p
 
     t_paquete* respuesta = crear_paquete(KM_RESPONSE_INTRUCTION);
     agregar_a_paquete(respuesta, instruccion, strlen(instruccion) + 1);
-    enviar_paquete(respuesta, socket_cliente);
-    eliminar_paquete(respuesta);
-
+    t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
+    if(cpu != NULL){
+        enviar_a_cpu(cpu, respuesta);
+    } else {
+        eliminar_paquete(respuesta);
+        log_error(km->logger, "CPU con socket %d no encontrada al enviar instrucción", socket_cliente);
+    }
 }
 
 void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     int pid = *(int*) list_get(paquete,1);
     
+    t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
+
     pthread_mutex_lock(&km->mutex_procesos);
     t_proceso_km* proceso = buscar_proceso(km, pid);
 
     if(proceso == NULL){
         pthread_mutex_unlock(&km->mutex_procesos);
         log_error(km->logger, "Proceso con PID %d no encontrado", pid);
-        t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas especifico 
-        enviar_paquete(error, socket_cliente);
-        eliminar_paquete(error);
-        return ;
+        t_paquete* error = crear_paquete(KM_ERROR);
+        if (cpu != NULL) {
+            enviar_a_cpu(cpu, error);
+        } else {
+            eliminar_paquete(error);
+            log_error(km->logger, "CPU con socket %d no encontrada al enviar error", socket_cliente);
+        }
+        return;
     }
 
     t_contexto* contexto = proceso->contexto;
@@ -504,10 +602,15 @@ void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 
     t_paquete* respuesta = crear_paquete(KM_RESPONSE_CONTEXTO);
     agregar_a_paquete(respuesta, buffer->stream, buffer->size);
-    enviar_paquete(respuesta, socket_cliente);
-    liberar_buffer_contexto(buffer);
-    eliminar_paquete(respuesta);
 
+    if(cpu != NULL){
+        enviar_a_cpu(cpu, respuesta);
+        liberar_buffer_contexto(buffer);
+    } else {
+        eliminar_paquete(respuesta);
+        liberar_buffer_contexto(buffer);
+        log_error(km->logger, "CPU con socket %d no encontrada al enviar contexto", socket_cliente);
+    }
     log_info(km->logger, "## Contexto de PID %d enviado", pid);
 
 }
@@ -515,15 +618,20 @@ void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     int pid = *(int*) list_get(paquete,1);
     void* streamDatos = list_get(paquete, 2);
+    t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
 
     pthread_mutex_lock(&km->mutex_procesos);
     t_proceso_km* proceso = buscar_proceso(km, pid);
     if(proceso == NULL){
         pthread_mutex_unlock(&km->mutex_procesos);
         log_error(km->logger, "Proceso con PID %d no encontrado", pid);
-            t_paquete* error = crear_paquete(KM_ERROR);//TODO considerar error mas especifico 
-            enviar_paquete(error, socket_cliente);
+        t_paquete* error = crear_paquete(KM_ERROR);
+        if (cpu != NULL) {
+            enviar_a_cpu(cpu, error);
+        } else {
             eliminar_paquete(error);
+            log_error(km->logger, "CPU con socket %d no encontrada al enviar error", socket_cliente);
+        }
         return;
     }
     
@@ -551,8 +659,12 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
     free(contexto_ejecucion);
 
     t_paquete* respuesta = crear_paquete(KM_OK);//considerar usar un copOp de error, hablar con marcus
-    enviar_paquete(respuesta, socket_cliente);
-    eliminar_paquete(respuesta);
+    if(cpu != NULL){
+        enviar_a_cpu(cpu, respuesta);
+    } else {
+        eliminar_paquete(respuesta);
+        log_error(km->logger, "CPU con socket %d no encontrada al enviar respuesta de set_contexto", socket_cliente);
+    }
 }
 
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){

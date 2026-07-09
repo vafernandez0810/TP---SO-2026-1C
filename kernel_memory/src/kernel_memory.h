@@ -24,19 +24,34 @@ typedef struct {
     int       segment_max_size;
     char*     allocation_strategy;
     int       compaction_delay;
-    int       socket;    
+    int       socket;
+
+    //KS    
     int       socket_ks;
+    pthread_mutex_t mutex_socket_ks;
+
+    //PROCESOS
     t_list*  procesos;
+    pthread_mutex_t mutex_procesos;  
+
+    //MS
     t_list*  memory_sticks;
+    pthread_mutex_t mutex_memory_sticks;  
     uint32_t memoria_total;
+    pthread_mutex_t mutex_memoria_total;
+
+    //CPU
+    t_list* cpus;
+    pthread_mutex_t mutex_cpus;
+
+    //SWAP
     t_swap_km* swap;
+    
+    //Op Exclusiva
     bool operacion_exclusiva_en_curso;
     pthread_mutex_t mutex_op_exclusiva;
     pthread_cond_t cond_op_exclusiva;
-    pthread_mutex_t mutex_socket_ks;
-    pthread_mutex_t mutex_memoria_total;
-    pthread_mutex_t mutex_procesos;  
-    pthread_mutex_t mutex_memory_sticks;  
+    
 } t_kernel_memory;
 
 typedef struct {
@@ -60,6 +75,8 @@ typedef struct {
 
 typedef struct {
     int socket_ms;
+    char* ip;
+    char* puerto;
     uint32_t tamanio;
     uint32_t offset_global;
     pthread_mutex_t mutex_ms;
@@ -75,6 +92,12 @@ typedef struct {
     t_resultado_hueco resultado;
     uint32_t base;
 } t_hueco;
+
+typedef struct {
+    int id;
+    int socket_cpu;
+    pthread_mutex_t mutex_cpu;
+} t_cpu_km;
 
 //inicio y confirmacion
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
@@ -106,9 +129,14 @@ void notificar_bsod(t_kernel_memory* km);
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
 void manejar_get_contexto(t_kernel_memory* km, int socket, t_list* paquete);
 void manejar_set_contexto(t_kernel_memory* km, int socket, t_list* paquete);
+void notificar_ms_cpu(t_kernel_memory* km, t_cpu_km* cpu, t_memory_stick_km* ms);
+void registrar_cpu(t_kernel_memory*km, int socket_cliente, t_list* paquete);
+t_cpu_km* buscar_cpu(t_kernel_memory* km, int socket);
+void manejar_desconexion_cpu(t_kernel_memory* km, int socket_cliente);
+
 
 //Memory sticks
-void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio);
+void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio, char* ip, char* puerto);
 t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
 bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio);
