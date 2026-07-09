@@ -673,12 +673,12 @@ void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
     uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);//TODO viene dir logica
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
-    uint32_t leido = 0;
 
     log_info(km->logger, "## PID: %u - Lectura - Dir. Fisica: %u - Tamanio: %u", pid, dir_fisica, tamanio);
-    
-    void* resultado = malloc(tamanio);
 
+    /*
+    void* resultado = malloc(tamanio);
+    uint32_t leido;
     while(leido < tamanio){
         uint32_t dir_actual = dir_fisica + leido;
 
@@ -710,11 +710,19 @@ void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
 
         leido += lectura;
     }
-
+    */
+    
+    void* datos = leer_fisico(km, dir_fisica, tamanio);
+    if(datos == NULL){
+        log_error(km->logger, "Error al leer de la memoria fisica");
+        t_paquete* error = crear_paquete(KM_ERROR);
+        enviar_a_ks(km, error);
+        return;
+    }
     t_paquete* resp = crear_paquete(KM_RESPONSE_READ);
-    agregar_a_paquete(resp, resultado, tamanio);
+    agregar_a_paquete(resp, datos, tamanio);
     enviar_a_ks(km, resp);
-    free(resultado);
+    free(datos);
 }
 
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, uint32_t tamanio){
@@ -756,9 +764,11 @@ void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete)
     uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2); //TODO viene dir logica
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
     void* datos = list_get(paquete, 4);
-    uint32_t escrito = 0;
 
     log_info(km->logger, "## PID: %u - Escritura - Dir. Fisica: %u - Tamanio: %u", pid, dir_fisica, tamanio);
+
+    /*
+    uint32_t escrito = 0;
 
     while(escrito < tamanio){
         uint32_t dir_actual = dir_fisica + escrito;
@@ -786,8 +796,15 @@ void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete)
 
         escrito += escritura;
     }
-
-    t_paquete* resp = crear_paquete(KM_OK);//considerar usar un copOp de error, hablar con marcus
+    */
+    bool escrito_ok = escribir_fisico(km, dir_fisica, tamanio, datos);
+    if(!escrito_ok){
+        log_error(km->logger, "Error al escribir en la memoria fisica");
+        t_paquete* error = crear_paquete(KM_ERROR);
+        enviar_a_ks(km, error);
+        return;
+    }
+    t_paquete* resp = crear_paquete(KM_OK);
     enviar_a_ks(km, resp);
 }
 
@@ -1227,3 +1244,64 @@ bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos){
     return true;
 }
 
+void* leer_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio){
+    void* resultado = malloc(tamanio);
+    uint32_t leido = 0;
+
+    while(leido < tamanio){
+        uint32_t dir_actual = dir_fisica + leido;
+
+        t_memory_stick_km* ms = buscar_ms(km, dir_actual);
+        if(ms == NULL){
+            log_error(km->logger, "leer_fisico: MS no encontrado para dir=%u", dir_actual);
+            free(resultado);
+            return NULL;
+        }
+
+        uint32_t direccion_local = dir_actual - ms->offset_global;
+        uint32_t esp_restante_en_ms = ms->tamanio - direccion_local;
+        uint32_t restante_escribir = tamanio - leido;
+        uint32_t lectura = (esp_restante_en_ms < restante_escribir) ? esp_restante_en_ms : restante_escribir;
+
+        void* lectura_parcial = leer_de_ms(km, ms, direccion_local, lectura);
+        if(lectura_parcial == NULL){
+            free(resultado);
+            log_error(km->logger, "Error al leer del Memory Stick");
+            return NULL;
+        }
+
+        memcpy(resultado + leido, lectura_parcial, lectura);
+        free(lectura_parcial);
+        leido += lectura;
+    }
+    return resultado;
+}
+
+bool escribir_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio, void* datos){
+    uint32_t escrito = 0;
+
+    while(escrito < tamanio){
+        uint32_t dir_actual = dir_fisica + escrito;
+
+        t_memory_stick_km* ms = buscar_ms(km, dir_actual);
+        if(ms == NULL){
+            log_error(km->logger, "No se encontró MS con esa direccion fisica");
+            return false;
+        }
+
+        uint32_t direccion_local = dir_actual - ms->offset_global;
+        uint32_t esp_restante_en_ms = ms->tamanio - direccion_local;
+        uint32_t restante_escribir = tamanio - escrito;
+        uint32_t escritura = (esp_restante_en_ms < restante_escribir) ? esp_restante_en_ms : restante_escribir;
+
+        bool resultado = escribir_en_ms(km, ms, direccion_local, (char*)datos + escrito, escritura);
+
+        if(!resultado){
+            return false;
+        }
+
+        escrito += escritura;
+    }
+    
+    return true;
+}

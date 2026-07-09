@@ -159,5 +159,7 @@ bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos);
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
 char* leer_archivo(char* path);
 t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio);
+void* leer_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio);
+bool escribir_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio, void* datos);
 
 #endif
