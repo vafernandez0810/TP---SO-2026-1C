@@ -19,7 +19,6 @@ t_memory_stick* inicializar_memory_stick(int argc, char* argv[]){
     return ms;
 }
 
-
 void verificar_memory_stick(t_memory_stick* ms)
 {
     log_info(ms->logger, "Memory Stick Iniciado Correctamente");
@@ -30,7 +29,6 @@ void verificar_memory_stick(t_memory_stick* ms)
     log_info(ms->logger, "Memory Delay: %d ms", ms->memory_delay);
     log_info(ms->logger, "Memory Size: %u bytes", ms->tamanio);
 }
-
 
 void atender_conexiones(t_memory_stick* ms)
 {
@@ -103,7 +101,6 @@ void atender_cpu(t_memory_stick* ms, int socket_cliente){
 
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
-            //TODO resolver CPU_ID
             case CPU_ID:{
                 int id_recibido = *(int*)list_get(paquete, 1);
                 log_info(ms->logger, "## CPU %d Conectada", id_recibido);

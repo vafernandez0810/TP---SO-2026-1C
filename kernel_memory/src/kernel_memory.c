@@ -302,8 +302,10 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
     km->swap->socket_swap = socket_cliente;
     km->swap->swap_file_size = swap_file_size;
     km->swap->block_size = block_size;
+    km->swap->blocks_count = swap_file_size / block_size;
+    km->swap->bloques_ocupados = list_create();
+    km->swap->bitmap = calloc(km->swap->blocks_count, sizeof(bool));
     pthread_mutex_init(&km->swap->mutex_swap, NULL);
-
     log_info(km->logger, "## SWAP registrado: swap_file_size=%d, block_size=%d", swap_file_size, block_size);
 }
 
@@ -1163,3 +1165,65 @@ void manejar_compactacion(t_kernel_memory* km, int socket_cliente){
 
     finalizar_operacion_exclusiva(km);
 }
+
+void* leer_de_swap (t_kernel_memory* km, int indice_bloque){
+    pthread_mutex_lock(&km->swap->mutex_swap);
+
+    t_paquete* paquete = crear_paquete(SWAP_READ);
+    agregar_a_paquete(paquete, &indice_bloque, sizeof(int));
+    enviar_paquete(paquete, km->swap->socket_swap);
+    eliminar_paquete(paquete);
+
+    t_list* respuesta = recibir_paquete(km->swap->socket_swap);
+    if(respuesta == NULL){
+        pthread_mutex_unlock(&km->swap->mutex_swap);
+        log_error(km->logger, "Error al recibir respuesta de SWAP_READ");
+        return NULL;
+    }
+
+    int codOp = *(int*)list_get(respuesta, 0);
+    if(codOp != SWAP_RESPONSE_READ){
+        pthread_mutex_unlock(&km->swap->mutex_swap);
+        log_error(km->logger, "Se esperaba SWAP_RESPONSE_READ y llegó: %d", codOp);
+        list_destroy_and_destroy_elements(respuesta, free);
+        return NULL;
+    }
+
+    void* datos = malloc(km->swap->block_size);
+    memcpy(datos, list_get(respuesta, 1), km->swap->block_size);
+    list_destroy_and_destroy_elements(respuesta, free);
+
+    pthread_mutex_unlock(&km->swap->mutex_swap);
+
+    return datos;
+}
+
+bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos){
+    pthread_mutex_lock(&km->swap->mutex_swap);
+
+    t_paquete* paquete = crear_paquete(SWAP_WRITE);
+    agregar_a_paquete(paquete, &indice_bloque, sizeof(int));
+    agregar_a_paquete(paquete, datos, km->swap->block_size);
+    enviar_paquete(paquete, km->swap->socket_swap);
+    eliminar_paquete(paquete);
+
+    t_list* respuesta = recibir_paquete(km->swap->socket_swap);
+    if(respuesta == NULL){
+        pthread_mutex_unlock(&km->swap->mutex_swap);
+        list_destroy_and_destroy_elements(respuesta, free);
+        log_error(km->logger, "Error al recibir respuesta de SWAP_WRITE");
+        return false;
+    }
+
+    int codOp = *(int*)list_get(respuesta, 0);
+    if(codOp != SWAP_RESPONSE_WRITE_OK){
+        pthread_mutex_unlock(&km->swap->mutex_swap);
+        list_destroy_and_destroy_elements(respuesta, free);
+        log_error(km->logger, "Se esperaba SWAP_RESPONSE_WRITE_OK y llegó: %d", codOp);
+        return false;
+    }
+    pthread_mutex_unlock(&km->swap->mutex_swap);
+    list_destroy_and_destroy_elements(respuesta, free);
+    return true;
+}
+

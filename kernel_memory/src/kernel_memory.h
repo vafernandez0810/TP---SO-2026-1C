@@ -11,6 +11,8 @@ typedef struct {
     int swap_file_size;
     int block_size;
     int blocks_count;
+    bool* bitmap;
+    t_list* bloques_ocupados;
     pthread_mutex_t mutex_swap;
 } t_swap_km;
 
@@ -99,6 +101,12 @@ typedef struct {
     pthread_mutex_t mutex_cpu;
 } t_cpu_km;
 
+typedef struct {
+    int nro_bloque;
+    int pid;
+    int id_segmento;
+} t_bloque_swap;
+
 //inicio y confirmacion
 t_kernel_memory* inicializar_kernel_memory(int argc, char* argv[]);
 void verificar_kernel_memory(t_kernel_memory* km);
@@ -141,6 +149,11 @@ t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
 bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio);
 void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
+
+//SWAP
+void* leer_de_swap (t_kernel_memory* km, int indice_bloque);
+bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos);
+
 
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
