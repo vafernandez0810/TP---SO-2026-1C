@@ -59,38 +59,39 @@ void enviar_conexion(t_swap* swap)
     enviar_paquete(tamanios, socket_memory);
     eliminar_paquete(tamanios);
 
-    while(1)
+    bool seguir = true;
+    while(seguir)
     {
-        //log_info(swap->logger, "Esperando Respuesta...");
+        t_list* paquete = recibir_paquete(socket_memory);
 
-        t_list* respuesta = recibir_paquete(socket_memory);
-
-        if (respuesta == NULL) {
+        if (paquete == NULL) {
             log_error(swap->logger, "Se perdió la conexión con el Kernel Memory");
             break;
         }
 
-        int codOp = *(int*)list_get(respuesta,0);
+        int codOp = *(int*)list_get(paquete,0);
 
         switch(codOp)
         {
             case SWAP_READ:
                 log_info(swap->logger, "Kernel Memory me pide leer");
-                manejar_read(swap, socket_memory, respuesta);
+                manejar_read(swap, socket_memory, paquete);
                 break;
             case SWAP_WRITE:
                 log_info(swap->logger, "Kernel Memory me pide escribir");
-                manejar_write(swap, socket_memory, respuesta);
+                manejar_write(swap, socket_memory, paquete);
                 break;
             case PEDIDO_DESCONEXION:
                 log_info(swap->logger, "Kernel Memory me pide desconectarme");
-                return;
+                seguir = false;
+                break;
             default:
                 log_info(swap->logger, "copOd desconocido: %d", codOp); 
-                return;   
+                seguir = false;
+                break;
         }
 
-        list_destroy_and_destroy_elements(respuesta, free);
+        list_destroy_and_destroy_elements(paquete, free);
 
     }
 
@@ -130,5 +131,4 @@ void manejar_write(t_swap* swap, int socket_cliente, t_list* paquete){
     t_paquete* respuesta = crear_paquete(SWAP_RESPONSE_WRITE_OK);
     enviar_paquete(respuesta, socket_cliente);
     eliminar_paquete(respuesta);
-    free(datos);
 }

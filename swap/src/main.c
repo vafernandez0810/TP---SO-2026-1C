@@ -13,6 +13,10 @@ int main(int argc, char* argv[]) {
     verificar_swap(swap);
 
     enviar_conexion(swap);
+
+    fclose(swap->archivo);
+    log_info(swap->logger, "SWAP finalizado por BSOD");
+    exit(EXIT_SUCCESS); 
     
     return 0;
 }
