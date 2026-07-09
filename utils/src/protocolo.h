@@ -98,6 +98,7 @@ typedef enum
     KM_COMPACTAR,   
     KM_SCALL_OK,
     KM_COMPACTACION_OK,
+    KM_SEG_FAULT,
 
     //KM->CPU
     MS_CONECTADO,

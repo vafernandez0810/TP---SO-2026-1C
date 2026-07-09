@@ -161,5 +161,6 @@ char* leer_archivo(char* path);
 t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio);
 void* leer_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio);
 bool escribir_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio, void* datos);
+uint32_t traducir_dir_logica(t_kernel_memory* km, t_proceso_km* proceso, uint32_t dir_logica, uint32_t tamanio);
 
 #endif

@@ -671,8 +671,28 @@ void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2);//TODO viene dir logica
+    uint32_t dir_logica = *(uint32_t*)list_get(paquete, 2);//TODO viene dir logica
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    
+    t_proceso_km* proceso = buscar_proceso(km, pid);
+    if(proceso == NULL){
+        pthread_mutex_unlock(&km->mutex_procesos);
+        t_paquete* error = crear_paquete(KM_ERROR);
+        enviar_a_ks(km, error);
+        return;
+    }
+    uint32_t dir_fisica = traducir_dir_logica(km, proceso, dir_logica, tamanio);
+
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    if (dir_fisica == UINT32_MAX) {
+        log_error(km->logger, "## PID: %u - Segmentation Fault en lectura dir_logica=%u", pid, dir_logica);
+        t_paquete* seg_fault = crear_paquete(KM_SEG_FAULT);
+        enviar_a_ks(km, seg_fault);
+        return;
+    }
 
     log_info(km->logger, "## PID: %u - Lectura - Dir. Fisica: %u - Tamanio: %u", pid, dir_fisica, tamanio);
 
@@ -761,9 +781,29 @@ void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion
 
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
-    uint32_t dir_fisica = *(uint32_t*)list_get(paquete, 2); //TODO viene dir logica
+    uint32_t dir_logica = *(uint32_t*)list_get(paquete, 2); //TODO viene dir logica
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
     void* datos = list_get(paquete, 4);
+
+    pthread_mutex_lock(&km->mutex_procesos);
+    
+    t_proceso_km* proceso = buscar_proceso(km, pid);
+    if(proceso == NULL){
+        pthread_mutex_unlock(&km->mutex_procesos);
+        t_paquete* error = crear_paquete(KM_ERROR);
+        enviar_a_ks(km, error);
+        return;
+    }
+    uint32_t dir_fisica = traducir_dir_logica(km, proceso, dir_logica, tamanio);
+    
+    pthread_mutex_unlock(&km->mutex_procesos);
+
+    if (dir_fisica == UINT32_MAX) {
+        log_error(km->logger, "## PID: %u - Segmentation Fault en lectura dir_logica=%u", pid, dir_logica);
+        t_paquete* seg_fault = crear_paquete(KM_SEG_FAULT);
+        enviar_a_ks(km, seg_fault);
+        return;
+    }
 
     log_info(km->logger, "## PID: %u - Escritura - Dir. Fisica: %u - Tamanio: %u", pid, dir_fisica, tamanio);
 
@@ -1304,4 +1344,26 @@ bool escribir_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio,
     }
     
     return true;
+}
+
+
+uint32_t traducir_dir_logica(t_kernel_memory* km, t_proceso_km* proceso, uint32_t dir_logica, uint32_t tamanio){
+    int id_segmento = dir_logica / km->segment_max_size;
+    uint32_t desplazamiento = dir_logica % km->segment_max_size;
+    uint32_t resultado = UINT32_MAX;
+
+    for (int i = 0; i < list_size(proceso->tabla_segmentos); i++) {
+        t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
+        if (seg->id_segmento == id_segmento) {
+            uint32_t tam_segmento = seg->limite - seg->base;
+            if (desplazamiento + tamanio > tam_segmento) {
+                resultado = UINT32_MAX; 
+            } else{
+                resultado = seg->base + desplazamiento;
+            }
+            break;
+        }
+    }
+
+    return resultado; 
 }
