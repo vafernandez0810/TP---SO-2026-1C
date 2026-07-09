@@ -72,7 +72,8 @@ typedef enum
     RESPONSE_MS_WRITE_OK,
     RESPONSE_MS_READ,
     MS_SIZE,
-
+    MS_INFO,
+    
     //CPU-> KERNEL MEMORY
     CPU_KM_HANDSHAKE,
     CPU_KM_REQUEST,
@@ -98,9 +99,13 @@ typedef enum
     KM_SCALL_OK,
     KM_COMPACTACION_OK,
 
+    //KM->CPU
+    MS_CONECTADO,
+
     //MS
     MS_READ,
     MS_WRITE,
+   
 
     //SWAP
     SWAP_TAMANIOS,

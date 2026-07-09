@@ -12,6 +12,7 @@ t_memory_stick* inicializar_memory_stick(int argc, char* argv[]){
     ms->memory_delay         = config_get_int_value(ms->config, "MEMORY_DELAY");
     ms->tamanio          = (uint32_t) atoi(argv[2]);
     ms->memory               = malloc(ms->tamanio);
+    ms->ip_ms = config_get_string_value(ms->config, "IP_MEMORY_STICK");
 
     //inicializa en 0
     memset(ms->memory, 0, ms->tamanio);
@@ -140,11 +141,13 @@ void enviar_conexion(t_memory_stick* ms){
     log_info(ms->logger, "Handshake enviado a Kernel Memory");
     eliminar_paquete(paquete);
 
-    t_paquete* paqueteSize = crear_paquete(MS_SIZE);
-    agregar_a_paquete(paqueteSize, &(ms->tamanio), sizeof(uint32_t)); 
-    enviar_paquete(paqueteSize, socket_kernel_memory);
-    log_info(ms->logger, "Tamanio enviado a Kernel Memory");
-    eliminar_paquete(paqueteSize);
+    t_paquete* paqueteInfo = crear_paquete(MS_INFO);//MS_INFO (tamanio, ip, puerto)
+    agregar_a_paquete(paqueteInfo, &(ms->tamanio), sizeof(uint32_t)); 
+    agregar_a_paquete(paqueteInfo, ms->ip_ms, strlen(ms->ip_ms) + 1); 
+    agregar_a_paquete(paqueteInfo, ms->puerto_escucha, strlen(ms->puerto_escucha) + 1); 
+    enviar_paquete(paqueteInfo, socket_kernel_memory);
+    log_info(ms->logger, "Info enviado a Kernel Memory");
+    eliminar_paquete(paqueteInfo);
 
     t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
     args->socket = socket_kernel_memory;

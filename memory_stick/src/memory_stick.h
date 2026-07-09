@@ -12,6 +12,7 @@ typedef struct {
     char*     puerto_escucha; 
     char*     ip_kernel_memory;
     char*     puerto_kernel_memory; 
+    char*     ip_ms;
     int       socket;
     int       socket_km;  
     int       memory_delay;
