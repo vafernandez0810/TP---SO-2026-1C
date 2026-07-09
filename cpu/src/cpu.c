@@ -231,12 +231,12 @@ void* hilo_ciclo_cpu(void* arg)
         if(cpu->tabla_segmentos != NULL) list_destroy_and_destroy_elements(cpu->tabla_segmentos, free);
         cpu->tabla_segmentos = list_create();
         // log_info(cpu->logger, "cargando tabla de segmentos");
-        log_debug(cpu->logger, "cantidad_segmentos = %d", ctx_desserializado->cantidad_segmentos);
+        // log_debug(cpu->logger, "cantidad_segmentos = %d", ctx_desserializado->cantidad_segmentos);
         for(int i = 0; i < ctx_desserializado->cantidad_segmentos; i++){
             log_info(cpu->logger, "cargando tabla de segmentos");
             t_segmento_serializable *seg = malloc(sizeof(t_segmento_serializable));
             *seg = ctx_desserializado->segmentos[i];
-            log_debug(cpu->logger, "id:%d, base: %d, limite: %d ",seg->id_segmento,seg->base,seg->limite );
+            // log_debug(cpu->logger, "id:%d, base: %d, limite: %d ",seg->id_segmento,seg->base,seg->limite );
             list_add(cpu->tabla_segmentos, seg);
         } 
         free(ctx_desserializado->segmentos);
@@ -442,7 +442,7 @@ uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
    
     int numSegmento = (int)( direccionLogica / cpu->tam_max_segemento);
     int numDesplazamineto  = direccionLogica % cpu->tam_max_segemento;
-    log_debug(cpu->logger, "numSegmento: %d, desplazamiento:%d", numSegmento, numDesplazamineto);
+    // log_debug(cpu->logger, "numSegmento: %d, desplazamiento:%d", numSegmento, numDesplazamineto);
 
     // me falta pedir la base con el numero de desplazamiento
     // if(numSegmento >= list_size(cpu->tabla_segmentos)){
@@ -455,7 +455,7 @@ uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
     for(int i = 0; i < list_size(cpu->tabla_segmentos); i++){
         t_segmento_serializable * seg =list_get (cpu->tabla_segmentos, i);
         if(seg->id_segmento == numSegmento){
-            log_debug(cpu->logger, "encontre el segmento");
+            // log_debug(cpu->logger, "encontre el segmento");
             segmento = seg;
             break;
         }
@@ -474,7 +474,7 @@ uint32_t calcularDireccion(int direccionLogica,t_cpu * cpu ){
         eliminar_paquete(p);  return -1;
     }
     uint32_t base = segmento->base;
-    log_debug(cpu->logger, "base:%d, desplazamiento:%d", base,numDesplazamineto);
+    // log_debug(cpu->logger, "base:%d, desplazamiento:%d", base,numDesplazamineto);
     return segmento->base + numDesplazamineto;
 } 
 
@@ -490,7 +490,6 @@ uint32_t pedirValorAMemory(t_cpu *cpu, uint32_t direFisica,uint32_t tamanio){
     uint32_t resp = *(uint32_t*) list_get(respKM,0);
     if (resp == RESPONSE_MS_READ) {
         uint32_t valor = *(uint32_t*) list_get(respKM, 1);
-        log_debug(cpu->logger, "llego el valor %d", valor);
         if (respKM) list_destroy_and_destroy_elements(respKM, free);
         log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, valor);
         return valor; 
@@ -519,10 +518,11 @@ op_code validarOperacion(op_code operacion ){
     if(operacion == KM_READ_MEM) return KM_RESPONSE_READ;
 }
 
-void *leerEnMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFisica, uint32_t tamanio ){
+uint32_t leerEnMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFisica, uint32_t tamanio ){
     t_paquete* paquete = crear_paquete(operacion); // hay que cambiar el codigo de operacion con el codigo correspondiente
     // agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
     agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
+    // uint32_t tamanioq = sizeof(uint32_t);
     agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
     enviar_paquete(paquete,socket);
     eliminar_paquete(paquete);
@@ -539,10 +539,8 @@ void *leerEnMemoria(t_cpu * cpu, int socket, op_code operacion, uint32_t direFis
     }    
 
     //copio el valor en el buffer
-    void* buffer = malloc(tamanio);
-    memcpy(buffer, list_get(respMem, 1), tamanio);
+    uint32_t buffer =*(uint32_t *)list_get(respMem, 1);
 
-    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisica, *(uint32_t *) buffer);
     if (respMem) list_destroy_and_destroy_elements(respMem, free);
     
     return buffer;

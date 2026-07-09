@@ -113,12 +113,15 @@ void op_jnz(t_cpu *cpu, Instruccion *inst)
 void op_copy_memory(t_cpu *cpu, Instruccion *inst)
 {   
     cpu->contexto->pc++;
-    //obtengo las direcciones
+    //obtengo el tamaño 
     uint32_t cantBytes = leer_registro(cpu, inst->val1);
 
     //traduzco ambas direcciones
     uint32_t direFisicaSI = calcularDireccion(cpu->contexto->si, cpu);
     uint32_t direFisicaDI = calcularDireccion(cpu->contexto->di, cpu);
+    // log_debug(cpu->logger, "cant de byte %d", cantBytes);
+    // log_debug(cpu->logger, "direccion Fisica SI %d",  direFisicaSI);
+    // log_debug(cpu->logger, " direccion FIsica Di %d", direFisicaDI);
     
     /*==========================
       LEER DESDE MEMORY
@@ -132,7 +135,8 @@ void op_copy_memory(t_cpu *cpu, Instruccion *inst)
     //direccion
     agregar_a_paquete(p, &direFisicaSI, sizeof(uint32_t) );
     //tamanio
-    agregar_a_paquete(p, &cantBytes, sizeof(uint32_t) );
+    uint32_t tamanio = sizeof(cantBytes);
+    agregar_a_paquete(p, &tamanio, sizeof(uint32_t) );
     enviar_paquete(p, cpu->socket_memory);
     eliminar_paquete(p);
     //esperar respuesta
@@ -143,14 +147,16 @@ void op_copy_memory(t_cpu *cpu, Instruccion *inst)
         return;
         // valor = *(uint32_t*) list_get(respKM, 1);
     }    
+    void *data = list_get(respKM, 1);
 
     //copio el valor en el buffer
     void* buffer = malloc(cantBytes);
     memcpy(buffer, list_get(respKM, 1), cantBytes);
 
-    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisicaSI, *(uint32_t*)buffer);
     if (respKM) list_destroy_and_destroy_elements(respKM, free);
     
+    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u", cpu->pid_proceso, direFisicaSI, *(uint32_t *)buffer);
+
 
     /*==========================
       ESCRIBIR EN MEMORY
@@ -171,7 +177,7 @@ void op_copy_memory(t_cpu *cpu, Instruccion *inst)
     uint32_t respMemOP = *(uint32_t*) list_get(respMem,0);
     
     if(validarOperacion(MS_WRITE) == respMemOP){
-        log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor:", cpu->pid_proceso, direFisicaDI);
+        log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %d - Valor:%d", cpu->pid_proceso, direFisicaDI, *(uint32_t*)buffer);
     }
 }
 //========================================
@@ -225,7 +231,7 @@ void op_mov_in(t_cpu *cpu, Instruccion *inst)
     // Lectura del prarametro
     //  uint32_t * regDestino =  leer_registro(cpu, inst->val1);
     // Tomar la Dirección Lógica
-    uint8_t regOrigen = cpu->contexto->si;
+    uint32_t regOrigen = cpu->contexto->si;
 
     // Traducirla a Dirección Física
     uint32_t direFisica = calcularDireccion(regOrigen, cpu);
@@ -240,16 +246,11 @@ void op_mov_in(t_cpu *cpu, Instruccion *inst)
 
 
     // Pedirle a kernel Memory el valor corresponidente a esa direccion y escribo el registro
-    // uint32_t valor = pedirValorAMemory(cpu, direFisica, obtener_tamanio_registro(cpu, inst->val1));
-    void * valor = leerEnMemoria(cpu,cpu->socket_memory, MS_READ, direFisica, obtener_tamanio_registro(cpu, inst->val1));
-    if (valor == NULL ){
-        log_error(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %d", cpu->pid_proceso, direFisica, *(uint32_t *)valor);
-        return; // agregar algun error 
-    }
-    uint32_t dato = *(uint32_t *) valor;
+    uint32_t valor = leerEnMemoria(cpu,cpu->socket_memory, MS_READ, direFisica, sizeof(uint32_t));
 
-    escribir_registro(cpu, inst->val1, dato);
-    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %d", cpu->pid_proceso, direFisica, dato);
+
+    escribir_registro(cpu, inst->val1, valor);
+    log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %d", cpu->pid_proceso, direFisica, valor);
 }
 
 void op_mov_out(t_cpu *cpu, Instruccion *inst)
@@ -257,7 +258,7 @@ void op_mov_out(t_cpu *cpu, Instruccion *inst)
 
     uint32_t regOrigen = leer_registro(cpu, inst->val1);
     uint32_t direccionLogica = leer_registro(cpu, "DI");
-    log_debug(cpu->logger, "regOrigen: %d, direccionLogica:%d", regOrigen, direccionLogica);
+    // log_debug(cpu->logger, "regOrigen: %d, direccionLogica:%d", regOrigen, direccionLogica);
 
     // llamar al traductor de direcciones
 
@@ -271,27 +272,11 @@ void op_mov_out(t_cpu *cpu, Instruccion *inst)
     }    
     cpu->contexto->pc++;
 
-    // obtengo el tamanio
-    uint32_t tamanio = obtener_tamanio_registro(cpu, inst->val1); // verificar si el tamaño debe ser siempre uint32
-    
-    escribirMemoria( cpu,cpu->socket_memory, MS_WRITE, direFisica,  tamanio, &regOrigen );
+    escribirMemoria( cpu,cpu->socket_memory, MS_WRITE, direFisica,  sizeof(uint32_t), &regOrigen );
 
 
 
-    // // pido que se escriba en la memoria
-    // t_paquete *paquete = crear_paquete(MS_WRITE);
-    // // agregar_a_paquete(paquete, &cpu->pid_proceso, sizeof(int));
-    // agregar_a_paquete(paquete, &direFisica, sizeof(uint32_t)); // hay que ver que valores me pide que le pase
-    // agregar_a_paquete(paquete, &tamanio, sizeof(uint32_t));    // hay que ver que valores me pide que le pase
-    // agregar_a_paquete(paquete, &regOrigen, tamanio);    // hay que ver que valores me pide que le pase
-    // enviar_paquete(paquete, cpu->socket_memory);
-    // eliminar_paquete(paquete);
-    // t_list* resp = recibir_paquete(cpu->socket_memory);
-    // if (resp) list_destroy_and_destroy_elements(resp, free);
-
-
-
-     log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",cpu->pid_proceso, direFisica, regOrigen);
+    log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",cpu->pid_proceso, direFisica, regOrigen);
 
 }
 
