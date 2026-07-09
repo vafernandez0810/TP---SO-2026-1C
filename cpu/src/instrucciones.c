@@ -347,9 +347,12 @@ void op_stdin(t_cpu *cpu, Instruccion *inst)
     uint32_t val1 = leer_registro(cpu, inst->val1);
     uint32_t val2 = leer_registro(cpu, inst->val2);
 
+    uint32_t direFisica = calcularDireccion(val1, cpu);
+
+
     t_paquete *p = crear_paquete(STDIN);
-    agregar_a_paquete(p, inst->val1,strlen(inst->val1) + 1); // todavia no estoy seguro de que dobo mandar al scheduler 
-    agregar_a_paquete(p, &val2,obtener_tamanio_registro(cpu,inst->val2)); 
+    agregar_a_paquete(p, &direFisica, sizeof(uint32_t)); // todavia no estoy seguro de que dobo mandar al scheduler 
+    agregar_a_paquete(p, &val2,sizeof(uint32_t)); 
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
     log_info(cpu->logger, "## PID: %d - STDIN %s %s", cpu->pid_proceso, inst->val1, inst->val2);
@@ -365,10 +368,12 @@ void op_stdout(t_cpu *cpu, Instruccion *inst)
 
     uint32_t val = leer_registro(cpu, inst->val1);
     uint32_t val2 = leer_registro(cpu, inst->val2);
+    
+    uint32_t direFisica = calcularDireccion(val1, cpu);
 
     t_paquete *p = crear_paquete(STDOUT);
-    agregar_a_paquete(p, inst->val1,strlen(inst->val1) + 1); // todavia no estoy seguro de que dobo mandar al scheduler 
-    agregar_a_paquete(p, &val2,obtener_tamanio_registro(cpu,inst->val2)); 
+    agregar_a_paquete(p, &direFisica, sizeof(uint32_t)); // todavia no estoy seguro de que dobo mandar al scheduler 
+    agregar_a_paquete(p, &val2,sizeof(uint32_t)); 
 
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
