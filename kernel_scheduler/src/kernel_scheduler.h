@@ -41,6 +41,21 @@ extern pthread_mutex_t mutex_lista_interfaces_io;
 extern t_list** colas_multinivel; 
 extern pthread_mutex_t mutex_colas_multinivel;
 
+// Mailbox para correlacionar request/response en el socket de memoria
+extern pthread_mutex_t mutex_respuesta_memoria;
+extern pthread_cond_t  cond_respuesta_memoria;
+extern t_list*         respuesta_memoria_pendiente;
+extern bool            hay_respuesta_memoria;
+
+extern t_list* cola_susp_ready;
+extern pthread_mutex_t mutex_cola_susp_ready;
+
+extern pthread_mutex_t mutex_compactacion;
+extern pthread_cond_t  cond_compactacion;
+extern bool compactacion_en_curso;
+extern int  cpus_pendientes_desalojo;
+
+
 // ***ESTRUCTURAS***
 typedef struct {
     t_log*    logger;         
@@ -56,6 +71,7 @@ typedef struct {
     char**    algoritmos_por_cola;
     int       cantidad_colas;
     bool      queue_preemption;
+    int       suspension_timeout;
 } t_kernel_scheduler;
 
 typedef struct {
@@ -98,8 +114,15 @@ typedef struct {
     char* recurso_esperado; 
     t_paquete* paquete_io;       
     int tiempo_ingreso_block;
-    pthread_mutex_t mutex_pcb;    
+    pthread_mutex_t mutex_pcb;   
+    uint32_t direccion_logica_io; 
+    time_t momento_suspension;
 } t_pcb;
+
+typedef struct {
+    t_pcb* pcb;
+    t_kernel_scheduler* ks;
+} t_temporizador_susp_args;
 
 typedef struct {
     char* nombre;
@@ -159,6 +182,19 @@ t_pcb* obtener_siguiente_pcb_cmn(t_kernel_scheduler* ks, char** algoritmo_salida
 void agregar_a_ready(t_pcb* pcb_nuevo, t_kernel_scheduler* ks);
 void enrutar_procesos_hacia_cmn(t_kernel_scheduler* ks);
 void aplicar_herencia_prioridad(t_pcb* pcb_dueno, int nueva_prioridad, t_kernel_scheduler* ks);
+void* atender_memory(void* arg);
+t_list* enviar_y_esperar_respuesta_memoria(t_paquete* paquete, t_kernel_scheduler* ks);
+void iniciar_escucha_memoria(t_kernel_scheduler* ks);
+void retomar_ejecucion_en_cpu(t_pcb* pcb, t_cpu* cpu, t_kernel_scheduler* ks);
+char* pedir_lectura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, t_kernel_scheduler* ks);
+void pedir_escritura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio, char* datos, t_kernel_scheduler* ks);
+void desalojar_todas_las_cpus(t_kernel_scheduler* ks, char* motivo);
+void finalizar_todos_los_procesos(t_kernel_scheduler* ks, char* motivo);
+void* temporizador_suspension_block(void* arg);
+int comparar_prioridad_desuspension(void* p1, void* p2);
+void intentar_desuspender_procesos(t_kernel_scheduler* ks);
+void desalojar_todas_las_cpus_menos(t_kernel_scheduler* ks, t_cpu* cpu_excluida, char* motivo);
+void ejecutar_compactacion(t_kernel_scheduler* ks, t_pcb* pcb_disparador, int id_segmento, int tamanio, t_cpu* cpu_disparadora);
 
 
 
