@@ -202,12 +202,12 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
                 log_info(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
-            case KM_READ_MEM:
-                log_info(km->logger, "KM_READ_MEM recibido (ks)");
+            case KM_LECTURA_DATOS:
+                log_info(km->logger, "KM_LECTURA_DATOS recibido (ks)");
                 manejar_read_mem(km, socket_cliente, paquete);
                 break;
-            case KM_WRITE_MEM:
-                log_info(km->logger, "KM_WRITE_MEM recibido (ks)");
+            case KM_ESCRITURA_DATOS:
+                log_info(km->logger, "KM_ESCRITURA_DATOS recibido (ks)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
             case MEM_ALLOC:
@@ -225,6 +225,14 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
             case KS_CPUS_DESALOJADAS:
                 log_info(km->logger, "KS_CPUS_DESALOJADAS, se puede iniciar compactacion");
                 manejar_compactacion(km, socket_cliente);
+                break;
+            case KS_SUSPENDER_PROCESO:
+                log_info(km->logger, "KS_SUSPENDER_PROCESO recibido");
+                manejar_suspender_proceso(km, socket_cliente, paquete);
+                break;
+            case KS_DESUSPENDER_PROCESO:
+                log_info(km->logger, "KS_DESUSPENDER_PROCESO recibido");
+                manejar_desuspender_proceso(km, socket_cliente, paquete);
                 break;
             default:
                 log_info(km->logger, "KS opcode desconocido: %d", codOp);
@@ -443,12 +451,12 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
                 manejar_set_contexto(km, socket_cliente, paquete);
                 break;
                 /* las habia hecho para movin movout pero son directas CPU->MS
-            case KM_READ_MEM:
-                log_info(km->logger, "KM_READ_MEM recibido (cpu)");
+            case KM_LECTURA_DATOS:
+                log_info(km->logger, "KM_LECTURA_DATOS recibido (cpu)");
                 manejar_read_mem(km, socket_cliente, paquete);
                 break;
-            case KM_WRITE_MEM:
-                log_info(km->logger, "KM_WRITE_MEM recibido (cpu)");
+            case KM_ESCRITURA_DATOS:
+                log_info(km->logger, "KM_ESCRITURA_DATOS recibido (cpu)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
                 */

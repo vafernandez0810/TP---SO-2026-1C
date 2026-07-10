@@ -64,8 +64,8 @@ typedef enum
     KS_CPUS_DESALOJADAS,
     KM_LECTURA_DATOS,
     KM_ESCRITURA_DATOS,
-    KS_SUSPENDER_PROCESO,     
-    KS_DESUSPENDER_PROCESO,                      
+    KS_SUSPENDER_PROCESO,
+    KS_DESUSPENDER_PROCESO,
 
     //SWAP -> KERNEL MEMORY
     SWAP_HANDSHAKE,
@@ -76,7 +76,8 @@ typedef enum
     RESPONSE_MS_WRITE_OK,
     RESPONSE_MS_READ,
     MS_SIZE,
-
+    MS_INFO,
+    
     //CPU-> KERNEL MEMORY
     CPU_KM_HANDSHAKE,
     CPU_KM_REQUEST,
@@ -101,10 +102,24 @@ typedef enum
     KM_COMPACTAR,   
     KM_SCALL_OK,
     KM_COMPACTACION_OK,
+    KM_SEG_FAULT,
+    KM_SWAP_SIN_ESPACIO,
+
+    //KM->CPU
+    MS_CONECTADO,
 
     //MS
     MS_READ,
     MS_WRITE,
+   
+
+    //SWAP
+    SWAP_TAMANIOS,
+    SWAP_READ,
+    SWAP_WRITE,
+    SWAP_RESPONSE_READ,
+    SWAP_RESPONSE_WRITE_OK,
+    
 } op_code;
 
 #endif 
