@@ -385,9 +385,9 @@ void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms){
 }
 
 void notificar_memoria_disponible(t_kernel_memory* km){
-    pthread_mutex_lock(&km-> mutex_memoria_total);
-    uint32_t mem_total = km -> memoria_total;
-    pthread_mutex_unlock(&km-> mutex_memoria_total);
+    //pthread_mutex_lock(&km-> mutex_memoria_total);
+    //uint32_t mem_total = km -> memoria_total;
+    //pthread_mutex_unlock(&km-> mutex_memoria_total);
 
     if(km->socket_ks == -1) return;
 
@@ -843,10 +843,14 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
     }
 
     bool encontrado = false;
+    uint32_t base_libre = 0;
+    uint32_t tamanio_liberado = 0;
 
     for(int i =0; i < list_size(proceso->tabla_segmentos); i++){
         t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
         if(seg->id_segmento == id_segmento_buscado){
+            base_libre = seg->base;
+            tamanio_liberado = seg->limite - seg->base;
             list_remove_and_destroy_element(proceso->tabla_segmentos, i, free);
             encontrado = true;
             break;
@@ -862,13 +866,23 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete){
         return;
     }
 
+    void* limpieza = calloc(1, tamanio_liberado);
+    bool limpieza_ok = escribir_fisico(km, base_libre, tamanio_liberado, limpieza);
+    free(limpieza);
+    if(!limpieza_ok){
+        log_error(km->logger, "PID %d - Error al limpiar memoria fisica del segmento %d", pid, id_segmento_buscado);
+    }
+
     log_info(km->logger, "## PID: %d - Segmento %d eliminado", pid, id_segmento_buscado);
 
     t_paquete* ok = crear_paquete(KM_OK);
     enviar_a_ks(km, ok);
+
+    notificar_memoria_disponible(km);
 }
 
 void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete){
+    esperar_operacion_exclusiva(km);
     int pid = *(int*) list_get(paquete, 1);
 
     pthread_mutex_lock(&km->mutex_procesos);
@@ -897,12 +911,19 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
 
     list_remove(km->procesos, index);
     
-    pthread_mutex_unlock(&km->mutex_procesos);
-    
-
     if(proceso->tabla_segmentos != NULL){
         for(int i = 0; i < list_size(proceso->tabla_segmentos); i++){
             t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
+            uint32_t base_libre = seg->base;
+            uint32_t tamanio_liberado = seg->limite - seg->base;
+
+            void* limpieza = calloc(1, tamanio_liberado);
+            bool limpieza_ok = escribir_fisico(km, base_libre, tamanio_liberado, limpieza);
+            free(limpieza);
+            if(!limpieza_ok){
+                log_error(km->logger, "PID %d - Error al limpiar memoria fisica del segmento %d", pid, seg->id_segmento);
+            }
+
             free(seg);
         }
         list_destroy(proceso->tabla_segmentos);
@@ -920,6 +941,8 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
     }
 
     free(proceso);
+
+    pthread_mutex_unlock(&km->mutex_procesos);
 
     log_info(km->logger, "## PID: %d - Proceso Finalizado", pid);
     
@@ -1327,10 +1350,13 @@ void manejar_suspender_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
     log_info(km->logger, "## PID: %d - Proceso suspendido", pid);
     t_paquete* ok = crear_paquete(KM_OK);
     enviar_a_ks(km, ok);
+
+    notificar_memoria_disponible(km);
 }
 
 bool mover_seg_a_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km* seg){
     uint32_t tamanio = seg->limite - seg->base;
+    uint32_t base_fisica = seg->base;
     bool resultado = false;
 
     void* datos = leer_fisico(km, seg->base, tamanio);
@@ -1375,7 +1401,7 @@ bool mover_seg_a_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km*
             log_error(km->logger, "Error al escribir bloque %d en SWAP para segmento %d de PID %d", nro_bloque, seg->id_segmento, proceso->pid);
             pthread_mutex_unlock(&km->swap->mutex_swap);
             free(datos);
-            return resultado;
+            return false;
         }
 
         t_bloque_swap* bloque = malloc(sizeof(t_bloque_swap));
@@ -1390,14 +1416,17 @@ bool mover_seg_a_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km*
     pthread_mutex_unlock(&km->swap->mutex_swap);
     free(datos);
 
-    for(int i = 0; i < list_size(proceso->tabla_segmentos); i++){
-        t_segmento_km* segmento = list_get(proceso->tabla_segmentos, i);
-        if(segmento->id_segmento == seg->id_segmento){
-            list_remove_and_destroy_element(proceso->tabla_segmentos, i, free);
-            break;
-        }
+    void* limpieza = calloc(1, tamanio);
+    bool limpieza_ok = escribir_fisico(km, base_fisica, tamanio, limpieza);
+    free(limpieza);
+    if(!limpieza_ok){
+        log_error(km->logger, "PID %d - Error al limpiar memoria física del segmento %d tras moverlo a SWAP", proceso->pid, seg->id_segmento);
     }
+
     log_info(km->logger, "## PID: %d - Segmento %d movido a SWAP (%d bloques)", proceso->pid, seg->id_segmento, bloques_necesarios);
+
+    free(seg);
+
     return resultado;
 }
 
