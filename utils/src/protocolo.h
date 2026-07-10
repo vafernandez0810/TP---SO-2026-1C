@@ -99,6 +99,7 @@ typedef enum
     KM_SCALL_OK,
     KM_COMPACTACION_OK,
     KM_SEG_FAULT,
+    KM_SWAP_SIN_ESPACIO,
 
     //KM->CPU
     MS_CONECTADO,

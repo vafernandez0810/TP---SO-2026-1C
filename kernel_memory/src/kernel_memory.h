@@ -105,6 +105,7 @@ typedef struct {
     int nro_bloque;
     int pid;
     int id_segmento;
+    uint32_t tamanio_datos;
 } t_bloque_swap;
 
 //inicio y confirmacion
@@ -131,7 +132,14 @@ void manejar_mem_free(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 void manejar_compactacion(t_kernel_memory* km, int socket_cliente);
 void notificar_memoria_disponible(t_kernel_memory* km);
 void notificar_bsod(t_kernel_memory* km);
+void manejar_suspender_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
+void manejar_desuspender_proceso(t_kernel_memory* km, int socket_cliente, t_list* paquete);
 
+//SWAP
+bool mover_seg_a_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km* seg);
+bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos);
+bool mover_seg_desde_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km* segmento);
+void* leer_de_swap (t_kernel_memory* km, int indice_bloque);
 
 //CPU
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);
@@ -142,18 +150,12 @@ void registrar_cpu(t_kernel_memory*km, int socket_cliente, t_list* paquete);
 t_cpu_km* buscar_cpu(t_kernel_memory* km, int socket);
 void manejar_desconexion_cpu(t_kernel_memory* km, int socket_cliente);
 
-
 //Memory sticks
 void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t tamanio, char* ip, char* puerto);
 t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
 bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio);
 void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
-
-//SWAP
-void* leer_de_swap (t_kernel_memory* km, int indice_bloque);
-bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos);
-
 
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);
@@ -162,5 +164,12 @@ t_hueco buscar_hueco(t_kernel_memory* km, uint32_t tamanio);
 void* leer_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio);
 bool escribir_fisico(t_kernel_memory* km, uint32_t dir_fisica, uint32_t tamanio, void* datos);
 uint32_t traducir_dir_logica(t_kernel_memory* km, t_proceso_km* proceso, uint32_t dir_logica, uint32_t tamanio);
+int calcular_bloques_libres(t_kernel_memory* km);
+int calcular_bloques_necesarios_proceso(t_kernel_memory* km, t_proceso_km* proceso);
+t_list* obtener_ids_a_restaurar(t_kernel_memory* km, int pid);
+void deshacer_reserva (t_proceso_km* proceso, t_list* segs_reservados);
+bool comparar_por_nro_bloque(void* a, void* b);
+bool verificar_espacio(t_kernel_memory* km, t_proceso_km* proceso, t_list* ids_a_restaurar, t_list* segs_reservados);
+uint32_t calcular_tamanio_segmento(t_kernel_memory* km, int pid, int id_segmento);
 
 #endif
