@@ -1,4 +1,3 @@
-
 #include <commons/config.h>
 #include <pthread.h>
 #include "cpu.h"
@@ -14,19 +13,10 @@ int main(int argc, char* argv[])
     verificar_cpu(cpu);
 
     // Conectar al Scheduler
-    cpu->socket_scheduler = iniciarlizarConexion(cpu->ipScheduler, cpu->puertoScheduler, "modulo scheduler",CPU_KS_HANDSHAKE, cpu);
+    cpu->socket_scheduler = iniciarlizarConexion(cpu->ipScheduler, cpu->puertoScheduler, "Scheduler", CPU_KS_HANDSHAKE, cpu);
     
-
-
-    // Conectar a KernelMemory
-    cpu->socket_kernel_memory = iniciarlizarConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, "modulo Memory",CPU_KM_HANDSHAKE, cpu);
-  
-
-
-    // conectar con memory stick
-    cpu->socket_memory = iniciarlizarConexion(cpu->ipMemory, cpu->puertoMemory, "Memory stick",CPU_MS_HANDSHAKE, cpu);
-
-
+    // Conectar a Kernel Memory (La conexión de Memory Sticks ahora es dinámica a través de este socket)
+    cpu->socket_kernel_memory = iniciarlizarConexion(cpu->ipKernelMemory, cpu->puertoKernelMemory, "Kernel Memory", CPU_KM_HANDSHAKE, cpu);
 
     // Lanzar hilos
     pthread_t th_scheduler, th_ciclo;

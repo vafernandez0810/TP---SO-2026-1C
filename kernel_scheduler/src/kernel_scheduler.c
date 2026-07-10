@@ -1819,6 +1819,13 @@ void intentar_desuspender_procesos(t_kernel_scheduler* ks)
     pthread_mutex_lock(&mutex_intentar_desuspension);
 
     pthread_mutex_lock(&mutex_cola_susp_ready);
+
+    if (cola_susp_ready == NULL || list_is_empty(cola_susp_ready)) {
+        pthread_mutex_unlock(&mutex_cola_susp_ready);
+        pthread_mutex_unlock(&mutex_intentar_desuspension);
+        return; // no hay nada para des-suspender, no vale la pena seguir
+    }
+    
     t_list* candidatos = list_duplicate(cola_susp_ready);
     pthread_mutex_unlock(&mutex_cola_susp_ready);
 

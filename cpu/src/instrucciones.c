@@ -3,6 +3,15 @@
 #include <string.h>
 #include <stdio.h>
 
+#ifndef T_MS_INFO
+#define T_MS_INFO
+typedef struct {
+    int socket;
+    uint32_t offset;
+    uint32_t tamanio;
+} t_ms_info;
+#endif
+
 uint8_t* getRegistro(t_cpu* cpu, char* nombre)
 {
     if (strcmp(nombre, "AX") == 0) return &cpu->contexto->ax;
@@ -44,7 +53,83 @@ static bool escribir_registro(t_cpu* cpu, char* nombre, uint32_t valor)
     return false;
 }
 
-//Instrucciones simples
+uint32_t get_registro_size(char* reg) {
+    if (strcmp(reg, "AX") == 0 || strcmp(reg, "BX") == 0 || strcmp(reg, "CX") == 0 || strcmp(reg, "DX") == 0) return 1;
+    return 4;
+}
+
+t_ms_info* buscar_ms_cpu(t_cpu* cpu, uint32_t dir_fisica) {
+    for (int i = 0; i < list_size(cpu->memory_sticks); i++) {
+        t_ms_info* ms = list_get(cpu->memory_sticks, i);
+        if (dir_fisica >= ms->offset && dir_fisica < ms->offset + ms->tamanio) {
+            return ms;
+        }
+    }
+    return NULL;
+}
+
+bool leer_fisico_cpu(t_cpu* cpu, uint32_t dir_fisica, uint32_t tamanio, void* dest) {
+    uint32_t leido = 0;
+    while(leido < tamanio) {
+        uint32_t dir_actual = dir_fisica + leido;
+        t_ms_info* ms = buscar_ms_cpu(cpu, dir_actual);
+        if (!ms) return false;
+
+        uint32_t dir_local = dir_actual - ms->offset;
+        uint32_t esp_restante = ms->tamanio - dir_local;
+        uint32_t a_leer = (esp_restante < (tamanio - leido)) ? esp_restante : (tamanio - leido);
+
+        t_paquete* p = crear_paquete(MS_READ);
+        agregar_a_paquete(p, &dir_local, sizeof(uint32_t));
+        agregar_a_paquete(p, &a_leer, sizeof(uint32_t));
+        enviar_paquete(p, ms->socket);
+        eliminar_paquete(p);
+
+        t_list* resp = recibir_paquete(ms->socket);
+        if (!resp) return false;
+        
+        int cod = *(int*)list_get(resp, 0);
+        if (cod == RESPONSE_MS_READ) {
+            memcpy((char*)dest + leido, list_get(resp, 1), a_leer);
+        } else {
+            list_destroy_and_destroy_elements(resp, free);
+            return false;
+        }
+        list_destroy_and_destroy_elements(resp, free);
+        leido += a_leer;
+    }
+    return true;
+}
+
+bool escribir_fisico_cpu(t_cpu* cpu, uint32_t dir_fisica, uint32_t tamanio, void* src) {
+    uint32_t escrito = 0;
+    while(escrito < tamanio) {
+        uint32_t dir_actual = dir_fisica + escrito;
+        t_ms_info* ms = buscar_ms_cpu(cpu, dir_actual);
+        if (!ms) return false;
+
+        uint32_t dir_local = dir_actual - ms->offset;
+        uint32_t esp_restante = ms->tamanio - dir_local;
+        uint32_t a_escribir = (esp_restante < (tamanio - escrito)) ? esp_restante : (tamanio - escrito);
+
+        t_paquete* p = crear_paquete(MS_WRITE);
+        agregar_a_paquete(p, &dir_local, sizeof(uint32_t));
+        agregar_a_paquete(p, &a_escribir, sizeof(uint32_t));
+        agregar_a_paquete(p, (char*)src + escrito, a_escribir);
+        enviar_paquete(p, ms->socket);
+        eliminar_paquete(p);
+
+        t_list* resp = recibir_paquete(ms->socket);
+        if (!resp) return false;
+        
+        int cod = *(int*)list_get(resp, 0);
+        list_destroy_and_destroy_elements(resp, free);
+        if (cod != RESPONSE_MS_WRITE_OK) return false;
+
+        escrito += a_escribir;
+    }
+    return true;
+}
 
 void op_noop(t_cpu* cpu, Instruccion* inst)
 {
@@ -90,106 +175,101 @@ void op_copy_memory(t_cpu* cpu, Instruccion* inst)
     cpu->contexto->pc++;
 }
 
-void op_stdout(t_cpu* cpu, Instruccion* inst)
-{
-    int64_t val = leer_registro(cpu, inst->val1);
-    log_info(cpu->logger, "## PID: %d - STDOUT: %ld", cpu->pid_proceso, val);
-    cpu->contexto->pc++;
-}
-
-void op_mutex_create(t_cpu* cpu, Instruccion* inst)
-{
-    t_paquete* p = crear_paquete(MUTEX_CREATE);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-    cpu->contexto->pc++;
-}
-
-void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
-{
-    t_paquete* p = crear_paquete(MUTEX_LOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-    cpu->contexto->pc++;
-}
-
-void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
-{
-    t_paquete* p = crear_paquete(MUTEX_UNLOCK);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
-    enviar_paquete(p, cpu->socket_scheduler);
-    eliminar_paquete(p);
-    cpu->contexto->pc++;
-}
-
 void op_mov_in(t_cpu* cpu, Instruccion* inst)
 {
-    // La dirección SIEMPRE viene de SI, ignorando val2
     uint32_t dir_logica = (uint32_t)leer_registro(cpu, "SI");
-    
+    uint32_t tam_registro = get_registro_size(inst->val1);
     uint32_t dir_fisica;
-    if (!traducir_direccion(cpu, dir_logica, sizeof(uint32_t), &dir_fisica)) {
-        // Por ahora solo logueamos el error y avanzamos.
-        // El manejo real de SEG_FAULT (avisar al Scheduler para
-        // finalizar el proceso) todavía no está implementado.
+
+    if (!traducir_direccion(cpu, dir_logica, tam_registro, &dir_fisica)) {
         cpu->contexto->pc++;
+        enviar_contexto_a_km(cpu);
+        t_paquete* p = crear_paquete(KM_SEG_FAULT); 
+        agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+        enviar_paquete(p, cpu->socket_scheduler);
+        eliminar_paquete(p);
+        cpu->ejecutando = false;
         return;
     }
 
-    t_paquete* p = crear_paquete(KM_READ_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, &dir_fisica, sizeof(uint32_t));
-    uint32_t tam = sizeof(uint32_t);
-    agregar_a_paquete(p, &tam, sizeof(uint32_t));
-    enviar_paquete(p, cpu->socket_kernel_memory);
-    eliminar_paquete(p);
-
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-    if (resp && *(int*)list_get(resp, 0) == KM_RESPONSE_READ) {
-        uint32_t valor = *(uint32_t*) list_get(resp, 1);
+    uint32_t valor = 0;
+    if (leer_fisico_cpu(cpu, dir_fisica, tam_registro, &valor)) {
         escribir_registro(cpu, inst->val1, valor);
-        log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u",
-                 cpu->pid_proceso, dir_fisica, valor);
+    } else {
+        log_error(cpu->logger, "Error de acceso físico en MOV_IN");
     }
-    if (resp) list_destroy_and_destroy_elements(resp, free);
+    
     cpu->contexto->pc++;
 }
 
 void op_mov_out(t_cpu* cpu, Instruccion* inst)
 {
-    // La dirección SIEMPRE viene de DI, ignorando val1
     uint32_t dir_logica = (uint32_t)leer_registro(cpu, "DI");
-
+    uint32_t tam_registro = get_registro_size(inst->val1);
     int64_t val = leer_registro(cpu, inst->val1);
-    if (val < 0) val = atoi(inst->val1);
     uint32_t valor = (uint32_t)val;
 
     uint32_t dir_fisica;
-    if (!traducir_direccion(cpu, dir_logica, sizeof(uint32_t), &dir_fisica)) {
+    if (!traducir_direccion(cpu, dir_logica, tam_registro, &dir_fisica)) {
         cpu->contexto->pc++;
+        enviar_contexto_a_km(cpu);
+        t_paquete* p = crear_paquete(KM_SEG_FAULT); 
+        agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
+        enviar_paquete(p, cpu->socket_scheduler);
+        eliminar_paquete(p);
+        cpu->ejecutando = false;
         return;
     }
 
-    t_paquete* p = crear_paquete(KM_WRITE_MEM);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    agregar_a_paquete(p, &dir_fisica, sizeof(uint32_t));
-    uint32_t tam = sizeof(uint32_t);
-    agregar_a_paquete(p, &tam, sizeof(uint32_t));
-    agregar_a_paquete(p, &valor, tam);
-    enviar_paquete(p, cpu->socket_kernel_memory);
+    if (!escribir_fisico_cpu(cpu, dir_fisica, tam_registro, &valor)) {
+        log_error(cpu->logger, "Error de escritura física en MOV_OUT");
+    }
+    
+    cpu->contexto->pc++;
+}
+
+// --------------------------- SYSCALLS ---------------------------
+
+void op_mutex_create(t_cpu* cpu, Instruccion* inst)
+{
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(MUTEX_CREATE);
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
-    t_list* resp = recibir_paquete(cpu->socket_kernel_memory);
-    if (resp) list_destroy_and_destroy_elements(resp, free);
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+}
 
-    log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",
-             cpu->pid_proceso, dir_fisica, valor);
+void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
+{
     cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(MUTEX_LOCK);
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_LOCK", cpu->pid_proceso);
+}
+
+void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
+{
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(MUTEX_UNLOCK);
+    agregar_a_paquete(p, inst->val1, strlen(inst->val1) + 1);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_UNLOCK", cpu->pid_proceso);
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
@@ -199,28 +279,18 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
     if (tam < 0) tam = atoi(inst->val2);
     int tamanio = (int)tam;
 
-    log_info(cpu->logger, "## DEBUG PID %d - tabla_segmentos tiene %d elementos antes de SET_CONTEXTO",
-         cpu->pid_proceso, cpu->tabla_segmentos ? list_size(cpu->tabla_segmentos) : -1);    
-
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
     t_paquete* p = crear_paquete(MEM_ALLOC);
     agregar_a_paquete(p, &id_seg, sizeof(int));
     agregar_a_paquete(p, &tamanio, sizeof(int));
-    enviar_paquete(p, cpu->socket_scheduler);//va al scheduler no al memory
+    enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
-    //t_list* resp = recibir_paquete(cpu->socket_scheduler);
-    //if (resp) {
-    //    uint32_t dir = *(uint32_t*) list_get(resp, 1);
-    //    escribir_registro(cpu, inst->val2, dir);
-    //    list_destroy_and_destroy_elements(resp, free);
-    //}
     cpu->ejecutando = false;
     log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_ALLOC", cpu->pid_proceso);
 }
-
 
 void op_mem_free(t_cpu* cpu, Instruccion* inst)
 {
@@ -238,59 +308,64 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
     log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_FREE", cpu->pid_proceso);
 }
 
-//Syscalls — guardan contexto y desalojan
-
 void op_sleep(t_cpu* cpu, Instruccion* inst)
 {
     int64_t tiempo = leer_registro(cpu, inst->val1);
     if (tiempo < 0) tiempo = atoi(inst->val1);
-
-    log_info(cpu->logger, "## PID: %d - SLEEP %ld", cpu->pid_proceso, tiempo);
+    int milisegundos = (int)tiempo;
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
 
-    // Notificar al Scheduler: bloqueado por IO con el tiempo
-    t_paquete* p = crear_paquete(CPU_BLOQUEADO_IO);
-    agregar_a_paquete(p, &cpu->pid_proceso, sizeof(int));
-    int motivo = MOTIVO_IO;
-    agregar_a_paquete(p, &motivo, sizeof(int));
-    uint32_t t32 = (uint32_t)tiempo;
-    agregar_a_paquete(p, &t32, sizeof(uint32_t));
+    t_paquete* p = crear_paquete(SLEEP);
+    agregar_a_paquete(p, &milisegundos, sizeof(int));
     enviar_paquete(p, cpu->socket_scheduler);
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: SLEEP", cpu->pid_proceso);
 }
 
 void op_stdin(t_cpu* cpu, Instruccion* inst)
 {
-    log_info(cpu->logger, "## PID: %d - STDIN %s", cpu->pid_proceso, inst->val1);
+    uint32_t dir_logica = (uint32_t)leer_registro(cpu, inst->val1);
+    uint32_t tam = (uint32_t)leer_registro(cpu, inst->val2);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    notificar_desalojo(cpu, MOTIVO_IO);
+
+    t_paquete* p = crear_paquete(STDIN);
+    agregar_a_paquete(p, &dir_logica, sizeof(uint32_t));
+    agregar_a_paquete(p, &tam, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
 
     cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: STDIN", cpu->pid_proceso);
 }
 
-void op_exit(t_cpu* cpu, Instruccion* inst)
+void op_stdout(t_cpu* cpu, Instruccion* inst)
 {
-    log_info(cpu->logger, "## PID: %d - EXIT", cpu->pid_proceso);
+    uint32_t dir_logica = (uint32_t)leer_registro(cpu, inst->val1);
+    uint32_t tam = (uint32_t)leer_registro(cpu, inst->val2);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
-    notificar_desalojo(cpu, EXIT_PROCESS);
+
+    t_paquete* p = crear_paquete(STDOUT);
+    agregar_a_paquete(p, &dir_logica, sizeof(uint32_t));
+    agregar_a_paquete(p, &tam, sizeof(uint32_t));
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
 
     cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: STDOUT", cpu->pid_proceso);
 }
 
 void op_init_proc(t_cpu* cpu, Instruccion* inst)
 {
     char* path = inst->val1;
     int prioridad = atoi(inst->val2);
-
-    log_info(cpu->logger, "## PID: %d - INIT_PROC %s prioridad %d", cpu->pid_proceso, path, prioridad);
 
     cpu->contexto->pc++;
     enviar_contexto_a_km(cpu);
@@ -302,10 +377,22 @@ void op_init_proc(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: INIT_PROC", cpu->pid_proceso);
 }
 
-// Traduce dirección lógica a física usando la tabla de segmentos de la CPU.
-// Devuelve true si la traducción es válida, false si es Segmentation Fault.
+void op_exit(t_cpu* cpu, Instruccion* inst)
+{
+    cpu->contexto->pc++;
+    enviar_contexto_a_km(cpu);
+
+    t_paquete* p = crear_paquete(EXIT_PROCESS);
+    enviar_paquete(p, cpu->socket_scheduler);
+    eliminar_paquete(p);
+
+    cpu->ejecutando = false;
+    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: EXIT", cpu->pid_proceso);
+}
+
 bool traducir_direccion(t_cpu* cpu, uint32_t dir_logica, uint32_t tamanio_acceso, uint32_t* dir_fisica_out)
 {
     if (cpu->tam_max_segmento <= 0) {
@@ -326,15 +413,13 @@ bool traducir_direccion(t_cpu* cpu, uint32_t dir_logica, uint32_t tamanio_acceso
     }
 
     if (segmento == NULL) {
-        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Segmento %d no existe",
-                   cpu->pid_proceso, num_segmento);
+        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Segmento %d no existe", cpu->pid_proceso, num_segmento);
         return false;
     }
 
     uint32_t tam_segmento = segmento->limite - segmento->base;
     if (desplazamiento + tamanio_acceso > tam_segmento) {
-        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Acceso fuera del segmento %d",
-                   cpu->pid_proceso, num_segmento);
+        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Acceso fuera del segmento %d", cpu->pid_proceso, num_segmento);
         return false;
     }
 

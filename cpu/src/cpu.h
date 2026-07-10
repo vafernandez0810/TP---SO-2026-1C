@@ -78,7 +78,7 @@ typedef struct {
     bool interrupcion_pendiente; // protegida por mutex_interrupcion
     int  pid_interrumpido;       // protegido por mutex_interrupcion
     int  motivo_interrupcion;    // protegido por mutex_interrupcion
-
+    t_list* memory_sticks;
 
 } t_cpu;
 

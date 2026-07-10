@@ -392,7 +392,7 @@ void notificar_memoria_disponible(t_kernel_memory* km){
     if(km->socket_ks == -1) return;
 
     t_paquete* paquete = crear_paquete(KM_MEM_DISPO);
-    agregar_a_paquete(paquete, &mem_total, sizeof(uint32_t));
+    //agregar_a_paquete(paquete, &mem_total, sizeof(uint32_t));
     enviar_a_ks(km, paquete);
 }
 
