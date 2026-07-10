@@ -621,6 +621,54 @@ void atender_cpu(t_atender_cliente_args* args)
                 else if (codOp == KM_COMPACTAR) {
                     ejecutar_compactacion(ks, pcb_actual, id_segmento, tamanio, nuevo_cpu);
                 }
+                else if(codOp == KM_OUT_OF_MEMORY)
+                {
+                    int pid_finalizado = pcb_actual->pid;
+
+                    // 1. Pasamos el proceso a estado EXIT
+                    pthread_mutex_lock(&mutex_cola_exit);
+                    pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                    pcb_actual->estado = ESTADO_EXIT;
+                    list_add(cola_exit, pcb_actual);
+                    pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+                    pthread_mutex_unlock(&mutex_cola_exit);
+
+                    log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pid_finalizado);
+
+                    // 2. Liberamos la CPU para que se pueda planificar otro proceso
+                    pthread_mutex_lock(&mutex_lista_cpu);
+                    nuevo_cpu->pcb_actual = NULL;
+                    pthread_mutex_unlock(&mutex_lista_cpu);
+                    sem_post(&sem_cpu_libre);
+
+                    // 3. Solicitamos a Kernel Memory que elimine los segmentos y estructuras
+                    t_paquete* p_finalizar = crear_paquete(KS_FINALIZAR_PROCESO);
+                    agregar_a_paquete(p_finalizar, &pid_finalizado, sizeof(int));
+
+                    t_list* resp_finalizar = enviar_y_esperar_respuesta_memoria(p_finalizar, ks);
+                    int codOp_resp = *(int*)list_get(resp_finalizar, 0);
+
+                    if (codOp_resp != KM_OK) {
+                        log_error(ks->logger, "## (%d) Kernel Memory falló al liberar estructuras tras OUT OF MEMORY", pid_finalizado);
+                    }
+                    list_destroy_and_destroy_elements(resp_finalizar, free);
+
+                    // 4. Limpiamos al proceso de nuestras listas administrativas del Scheduler
+                    pthread_mutex_lock(&mutex_cola_exit);
+                    list_remove_element(cola_exit, pcb_actual);
+                    pthread_mutex_unlock(&mutex_cola_exit);
+
+                    pthread_mutex_lock(&mutex_lista_procesos_global);
+                    list_remove_element(lista_procesos_global, pcb_actual);
+                    pthread_mutex_unlock(&mutex_lista_procesos_global);
+
+                    // 5. Log mínimo y obligatorio de finalización
+                    log_info(ks->logger, "## (%d) finalizó su ejecución con motivo de OUT OF MEMORY", pid_finalizado);
+
+                    // 6. Liberamos la memoria local del PCB
+                    pthread_mutex_destroy(&pcb_actual->mutex_pcb);
+                    free(pcb_actual);
+                }
                 else {
                     log_error(ks->logger, "## (%d) Error en MEM_ALLOC", pcb_actual->pid);
                 }
@@ -1691,7 +1739,7 @@ char* pedir_lectura_memoria(int pid, uint32_t direccion_logica, uint32_t tamanio
     t_list* respuesta = enviar_y_esperar_respuesta_memoria(pedido, ks);
     int codOp_resp = *(int*)list_get(respuesta, 0);
 
-    if (codOp_resp != KM_OK) {
+    if (codOp_resp != KM_RESPONSE_READ) {
         log_error(ks->logger, "## (%d) Error de Kernel Memory al leer para STDOUT", pid);
         list_destroy_and_destroy_elements(respuesta, free);
         return NULL;
