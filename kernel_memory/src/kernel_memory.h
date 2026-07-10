@@ -140,7 +140,6 @@ bool mover_seg_a_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km*
 bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos);
 bool mover_seg_desde_swap(t_kernel_memory* km, t_proceso_km* proceso, t_segmento_km* segmento);
 void* leer_de_swap (t_kernel_memory* km, int indice_bloque);
-void liberar_swap_de_proceso(t_kernel_memory* km, int pid);
 
 //CPU
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete);

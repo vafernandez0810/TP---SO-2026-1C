@@ -27,9 +27,7 @@ char* leer_archivo(char* path)
 
 static void enviar_a_ks(t_kernel_memory* km, t_paquete* paquete) {
     pthread_mutex_lock(&km->mutex_socket_ks);
-    if(km->socket_ks !=  -1){
-        enviar_paquete(paquete, km->socket_ks);
-    }
+    enviar_paquete(paquete, km->socket_ks);
     pthread_mutex_unlock(&km->mutex_socket_ks);
     eliminar_paquete(paquete);
 }
@@ -194,12 +192,7 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
             log_error(km->logger, "Kernel Scheduler se desconectó");
-
-            pthread_mutex_lock(&km->mutex_socket_ks);
             close(socket_cliente);
-            km->socket_ks = -1;
-            pthread_mutex_unlock(&km->mutex_socket_ks);
-            
             return;
         }
 
@@ -396,12 +389,15 @@ void notificar_memoria_disponible(t_kernel_memory* km){
     //uint32_t mem_total = km -> memoria_total;
     //pthread_mutex_unlock(&km-> mutex_memoria_total);
 
+    if(km->socket_ks == -1) return;
+
     t_paquete* paquete = crear_paquete(KM_MEM_DISPO);
-    agregar_a_paquete(paquete, &mem_total, sizeof(uint32_t));
+    //agregar_a_paquete(paquete, &mem_total, sizeof(uint32_t));
     enviar_a_ks(km, paquete);
 }
 
 void notificar_bsod(t_kernel_memory* km){
+    if(km->socket_ks == -1) return;
     t_paquete* paquete = crear_paquete(KM_BSOD);
     enviar_a_ks(km, paquete);
 }
@@ -548,13 +544,13 @@ void manejar_desconexion_cpu(t_kernel_memory* km, int socket_cliente){
 }
 
 void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* paquete){
-    esperar_operacion_exclusiva(km);
     int pid_fetch = *(int*) list_get(paquete,1);
     uint32_t pc = *(uint32_t*) list_get(paquete,2);
     usleep(km->instruccion_delay * 1000);
 
     pthread_mutex_lock(&km->mutex_procesos);
     t_proceso_km* proceso = buscar_proceso(km, pid_fetch);
+    pthread_mutex_unlock(&km->mutex_procesos);
 
     if(proceso == NULL){
         log_error(km->logger, "Proceso con PID %d no encontrado en fetch", pid_fetch);
@@ -568,9 +564,7 @@ void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* p
         return;
     }
 
-    char* instruccion = proceso->instrucciones[pc];//TODO considerar copiar la instruccion por posible finalizacion concurrente
-
-    pthread_mutex_unlock(&km->mutex_procesos);
+    char* instruccion = proceso->instrucciones[pc];
 
     log_info(km->logger, "## PID: %d - Obtener instrucción: %d - Instrucción: %s", pid_fetch, pc, instruccion);
 
@@ -586,7 +580,6 @@ void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* p
 }
 
 void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    esperar_operacion_exclusiva(km);
     int pid = *(int*) list_get(paquete,1);
     
     t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
@@ -633,7 +626,6 @@ void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
 }
 
 void manejar_set_contexto(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    esperar_operacion_exclusiva(km);
     int pid = *(int*) list_get(paquete,1);
     void* streamDatos = list_get(paquete, 2);
     t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
@@ -919,10 +911,6 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
 
     list_remove(km->procesos, index);
     
-    pthread_mutex_unlock(&km->mutex_procesos);
-    
-    //liberar_swap_de_proceso(km, pid);
-
     if(proceso->tabla_segmentos != NULL){
         for(int i = 0; i < list_size(proceso->tabla_segmentos); i++){
             t_segmento_km* seg = list_get(proceso->tabla_segmentos, i);
@@ -1056,7 +1044,6 @@ void manejar_compactacion(t_kernel_memory* km, int socket_cliente){
 }
 
 void manejar_read_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    esperar_operacion_exclusiva(km);
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
     uint32_t dir_logica = *(uint32_t*)list_get(paquete, 2);
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
@@ -1200,7 +1187,6 @@ void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion
 }
 
 void manejar_write_mem(t_kernel_memory* km, int socket_cliente, t_list* paquete){
-    esperar_operacion_exclusiva(km);
     uint32_t pid  = *(uint32_t*)list_get(paquete, 1);
     uint32_t dir_logica = *(uint32_t*)list_get(paquete, 2); 
     uint32_t tamanio = *(uint32_t*)list_get(paquete, 3);
@@ -1455,14 +1441,14 @@ bool escribir_en_swap(t_kernel_memory* km, int indice_bloque, void* datos){
 
     t_list* respuesta = recibir_paquete(km->swap->socket_swap);
     if(respuesta == NULL){
-        //pthread_mutex_unlock(&km->swap->mutex_swap);
+        pthread_mutex_unlock(&km->swap->mutex_swap);
         log_error(km->logger, "Error al recibir respuesta de SWAP_READ");
         return false;
     }
 
     int codOp = *(int*)list_get(respuesta, 0);
     if(codOp != SWAP_RESPONSE_WRITE_OK){
-        //pthread_mutex_unlock(&km->swap->mutex_swap);
+        pthread_mutex_unlock(&km->swap->mutex_swap);
         log_error(km->logger, "Se esperaba SWAP_RESPONSE_WRITE_OK y llegó: %d", codOp);
         list_destroy_and_destroy_elements(respuesta, free);
         return false;
@@ -1678,23 +1664,6 @@ void* leer_de_swap (t_kernel_memory* km, int indice_bloque){
     //pthread_mutex_unlock(&km->swap->mutex_swap);
 
     return datos;
-}
-
-void liberar_swap_de_proceso(t_kernel_memory* km, int pid){
-    pthread_mutex_lock(&km->swap->mutex_swap);
-
-    int i = 0;
-    while(i < list_size(km->swap->bloques_ocupados)){
-        t_bloque_swap* bloque = list_get(km->swap->bloques_ocupados, i);
-        if(bloque->pid == pid){
-            km->swap->bitmap[bloque->nro_bloque] = false;
-            list_remove_and_destroy_element(km->swap->bloques_ocupados, i, free);
-        } else {
-            i++;
-        }
-    }
-
-    pthread_mutex_unlock(&km->swap->mutex_swap);
 }
 
 uint32_t traducir_dir_logica(t_kernel_memory* km, t_proceso_km* proceso, uint32_t dir_logica, uint32_t tamanio){
