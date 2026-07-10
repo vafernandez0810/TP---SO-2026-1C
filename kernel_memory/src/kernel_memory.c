@@ -899,6 +899,7 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
     
     pthread_mutex_unlock(&km->mutex_procesos);
     
+    liberar_swap_de_proceso(km, pid);
 
     if(proceso->tabla_segmentos != NULL){
         for(int i = 0; i < list_size(proceso->tabla_segmentos); i++){
@@ -1635,6 +1636,23 @@ void* leer_de_swap (t_kernel_memory* km, int indice_bloque){
     //pthread_mutex_unlock(&km->swap->mutex_swap);
 
     return datos;
+}
+
+void liberar_swap_de_proceso(t_kernel_memory* km, int pid){
+    pthread_mutex_lock(&km->swap->mutex_swap);
+
+    int i = 0;
+    while(i < list_size(km->swap->bloques_ocupados)){
+        t_bloque_swap* bloque = list_get(km->swap->bloques_ocupados, i);
+        if(bloque->pid == pid){
+            km->swap->bitmap[bloque->nro_bloque] = false;
+            list_remove_and_destroy_element(km->swap->bloques_ocupados, i, free);
+        } else {
+            i++;
+        }
+    }
+
+    pthread_mutex_unlock(&km->swap->mutex_swap);
 }
 
 uint32_t traducir_dir_logica(t_kernel_memory* km, t_proceso_km* proceso, uint32_t dir_logica, uint32_t tamanio){
