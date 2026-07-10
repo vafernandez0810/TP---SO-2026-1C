@@ -84,10 +84,7 @@ int main(int argc, char* argv[]) {
     
     // Carga el PID 0
     iniciar_pid0(ks, argv[2]);
-    crear_proceso_nuevo(argv[2], 2, ks);
-    crear_proceso_nuevo(argv[2], 1, ks);
-    crear_proceso_nuevo(argv[2], 1, ks);
-
+   
     // Recibe conexiones de CPU e IOs
     ks->socket = iniciar_servidor(ks->puerto_escucha);
     atender_conexiones(ks);

@@ -51,8 +51,6 @@ t_cpu* inicializarCpu(int argc, char* argv[])
     cpu->puertoKernelMemory = config_get_string_value(cpu->config, "PUERTO_KERNEL_MEMORY");
     cpu->idCpu              = atoi(argv[2]);
 
-    cpu->tam_max_segmento = 256; 
-
     cpu->contexto              = NULL;
     cpu->tabla_segmentos       = NULL;
     cpu->memory_sticks         = list_create(); 
@@ -102,6 +100,21 @@ void verificar_cpu(t_cpu* cpu)
 
 // Envuelve recibir_paquete interceptando las conexiones asíncronas de los Memory Sticks
 t_list* recibir_paquete_de_km(t_cpu* cpu) {
+
+    t_list* p = recibir_paquete(cpu->socket_kernel_memory);
+    int codOp = *(int*)list_get(p, 0);
+
+    if(codOp == KM_TMS)
+    {
+
+        cpu->tam_max_segmento = list_get(p,1);
+    }
+    else{
+        return NULL;
+    }
+
+    list_destroy_and_destroy_elements(p);
+
     while (1) {
         t_list* paquete = recibir_paquete(cpu->socket_kernel_memory);
         if (!paquete) return NULL;

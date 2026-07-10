@@ -108,6 +108,7 @@ typedef enum
 
     //KM->CPU
     MS_CONECTADO,
+    KM_TMS,
 
     //MS
     MS_READ,
