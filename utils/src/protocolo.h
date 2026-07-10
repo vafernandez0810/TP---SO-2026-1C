@@ -104,6 +104,7 @@ typedef enum
     KM_COMPACTACION_OK,
     KM_SEG_FAULT,
     KM_SWAP_SIN_ESPACIO,
+    KM_OUT_OF_MEMORY,
 
     //KM->CPU
     MS_CONECTADO,

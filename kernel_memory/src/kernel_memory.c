@@ -818,7 +818,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
 
         case HUECO_SIN_MEMORIA:
             log_error(km->logger, "PID %d - Sin memoria para segmento %d (tamanio %u)", pid, id_segmento, tamanio);
-            t_paquete* error = crear_paquete(KM_ERROR);
+            t_paquete* error = crear_paquete(KM_OUT_OF_MEMORY);
             enviar_a_ks(km, error);
             break;
     }
