@@ -108,9 +108,9 @@ void atender_conexiones(t_kernel_memory* km)
     int socket_escucha = km->socket; 
 
     while(1){
-        log_info(km->logger, "Esperando Cliente...");
+        log_debug(km->logger, "Esperando Cliente...");
         int socket_cliente = esperar_cliente(socket_escucha);
-        log_info(km->logger, "Cliente conectado");
+        log_debug(km->logger, "Cliente conectado");
 
         t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
         args->socket = socket_cliente;
@@ -141,7 +141,7 @@ void* hilo_atender_cliente (void* arg){
     free(args);
     
     // Primero HANDSHAKE para identificar al cliente.
-    log_info(km->logger, "Esperando HANDSHAKE...");
+    log_debug(km->logger, "Esperando HANDSHAKE...");
     t_list* paquete = recibir_paquete(socket_cliente);
 
     if (paquete == NULL) {
@@ -172,7 +172,7 @@ void* hilo_atender_cliente (void* arg){
             return NULL;
 
         default:
-            log_info(km->logger, "Handshake inválido/código desconocido: %d", codOp);
+            log_debug(km->logger, "Handshake inválido/código desconocido: %d", codOp);
             close(socket_cliente);
             return NULL;
     }
@@ -199,43 +199,43 @@ void atender_kernel_scheduler(t_kernel_memory* km, int socket_cliente)
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
             case KS_CREAR_PROCESO:
-                log_info(km->logger, "KS_CREAR_PROCESO recibido");
+                log_debug(km->logger, "KS_CREAR_PROCESO recibido");
                 manejar_crear_proceso(km, socket_cliente, paquete);
                 break;
             case KM_LECTURA_DATOS:
-                log_info(km->logger, "KM_LECTURA_DATOS recibido (ks)");
+                log_debug(km->logger, "KM_LECTURA_DATOS recibido (ks)");
                 manejar_read_mem(km, socket_cliente, paquete);
                 break;
             case KM_ESCRITURA_DATOS:
-                log_info(km->logger, "KM_ESCRITURA_DATOS recibido (ks)");
+                log_debug(km->logger, "KM_ESCRITURA_DATOS recibido (ks)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
             case MEM_ALLOC:
-                log_info(km->logger, "KM_MEM_ALLOC recibido (ks)");
+                log_debug(km->logger, "KM_MEM_ALLOC recibido (ks)");
                 manejar_mem_alloc(km, socket_cliente, paquete);
                 break;
             case MEM_FREE:
-                log_info(km->logger, "KM_MEM_FREE recibido (ks)");
+                log_debug(km->logger, "KM_MEM_FREE recibido (ks)");
                 manejar_mem_free(km, socket_cliente, paquete);
                 break;
             case KS_FINALIZAR_PROCESO:
-                log_info(km->logger, "FINALIZAR_PROCESO recibido");
+                log_debug(km->logger, "FINALIZAR_PROCESO recibido");
                 manejar_finalizar_proceso(km, socket_cliente, paquete);
                 break;
             case KS_CPUS_DESALOJADAS:
-                log_info(km->logger, "KS_CPUS_DESALOJADAS, se puede iniciar compactacion");
+                log_debug(km->logger, "KS_CPUS_DESALOJADAS, se puede iniciar compactacion");
                 manejar_compactacion(km, socket_cliente);
                 break;
             case KS_SUSPENDER_PROCESO:
-                log_info(km->logger, "KS_SUSPENDER_PROCESO recibido");
+                log_debug(km->logger, "KS_SUSPENDER_PROCESO recibido");
                 manejar_suspender_proceso(km, socket_cliente, paquete);
                 break;
             case KS_DESUSPENDER_PROCESO:
-                log_info(km->logger, "KS_DESUSPENDER_PROCESO recibido");
+                log_debug(km->logger, "KS_DESUSPENDER_PROCESO recibido");
                 manejar_desuspender_proceso(km, socket_cliente, paquete);
                 break;
             default:
-                log_info(km->logger, "KS opcode desconocido: %d", codOp);
+                log_error(km->logger, "KS opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
@@ -314,7 +314,7 @@ void atender_swap(t_kernel_memory* km, int socket_cliente){
     km->swap->bloques_ocupados = list_create();
     km->swap->bitmap = calloc(km->swap->blocks_count, sizeof(bool));
     pthread_mutex_init(&km->swap->mutex_swap, NULL);
-    log_info(km->logger, "## SWAP registrado: swap_file_size=%d, block_size=%d", swap_file_size, block_size);
+    log_debug(km->logger, "## SWAP registrado: swap_file_size=%d, block_size=%d", swap_file_size, block_size);
 }
 
 // MS nunca tiene iniciativa propia, no tiene sentido que KM espere un codOp de el
@@ -378,7 +378,7 @@ void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms){
     close(ms->socket_ms);//TODO resolver este socket cliente
     free(ms);
 
-    log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
+    log_debug(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
 
     notificar_bsod(km);
     
@@ -428,7 +428,7 @@ void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t ta
     pthread_mutex_unlock(&km->mutex_cpus);
 
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
-    log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
+    log_debug(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
 }
 
 void atender_cpu(t_kernel_memory* km, int socket_cliente){
@@ -443,33 +443,33 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
         int codOp = *(int*)list_get(paquete, 0);
         switch (codOp) {
             case CPU_ID:
-                log_info(km->logger, "CPU_ID recibido");
+                log_debug(km->logger, "CPU_ID recibido");
                 registrar_cpu(km, socket_cliente, paquete);
                 break;
             case KM_FETCH_INSTRUCTION:
-                log_info(km->logger, "KM_FETCH_INSTRUCTION recibido");
+                log_debug(km->logger, "KM_FETCH_INSTRUCTION recibido");
                 manejar_fetch_instruction(km, socket_cliente, paquete);
                 break;
             case KM_GET_CONTEXTO:
-                log_info(km->logger, "KM_GET_CONTEXTO recibido");
+                log_debug(km->logger, "KM_GET_CONTEXTO recibido");
                 manejar_get_contexto(km, socket_cliente, paquete);
                 break;
             case KM_SET_CONTEXTO:
-                log_info(km->logger, "kM_SET_CONTEXTO recibido");
+                log_debug(km->logger, "kM_SET_CONTEXTO recibido");
                 manejar_set_contexto(km, socket_cliente, paquete);
                 break;
                 /* las habia hecho para movin movout pero son directas CPU->MS
             case KM_LECTURA_DATOS:
-                log_info(km->logger, "KM_LECTURA_DATOS recibido (cpu)");
+                log_debug(km->logger, "KM_LECTURA_DATOS recibido (cpu)");
                 manejar_read_mem(km, socket_cliente, paquete);
                 break;
             case KM_ESCRITURA_DATOS:
-                log_info(km->logger, "KM_ESCRITURA_DATOS recibido (cpu)");
+                log_debug(km->logger, "KM_ESCRITURA_DATOS recibido (cpu)");
                 manejar_write_mem(km, socket_cliente, paquete);
                 break;
                 */
             default:
-                log_info(km->logger, "CPU opcode desconocido: %d", codOp);
+                log_debug(km->logger, "CPU opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
@@ -654,7 +654,7 @@ void manejar_get_contexto(t_kernel_memory* km, int socket_cliente, t_list* paque
         liberar_buffer_contexto(buffer);
         log_error(km->logger, "CPU con socket %d no encontrada al enviar contexto", socket_cliente);
     }
-    log_info(km->logger, "## Contexto de PID %d enviado", pid);
+    log_debug(km->logger, "## Contexto de PID %d enviado", pid);
 
 }
 
@@ -825,7 +825,7 @@ void manejar_mem_alloc(t_kernel_memory* km, int socket_cliente, t_list* paquete)
             enviar_a_ks(km, error);
             return;
         }
-        log_info(km->logger, "CREO SEGMENTO: PID: %d - ID: %d - Base: %u - Limite: %u", pid, id_segmento, hueco.base, hueco.base + tamanio);
+        log_debug(km->logger, "CREO SEGMENTO: PID: %d - ID: %d - Base: %u - Limite: %u", pid, id_segmento, hueco.base, hueco.base + tamanio);
         t_segmento_km* nuevo_seg = malloc(sizeof(t_segmento_km));
         nuevo_seg-> id_segmento = id_segmento;
         nuevo_seg-> base = hueco.base;
@@ -973,19 +973,15 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
         free(proceso->contexto);
     }
 
-    // --- NUEVO: Limpieza de estructuras en SWAP ---
     pthread_mutex_lock(&km->swap->mutex_swap);
     for(int i = 0; i < list_size(km->swap->bloques_ocupados); i++) {
         t_bloque_swap* bloque = list_get(km->swap->bloques_ocupados, i);
         
         if(bloque->pid == pid) {
-            // 1. Liberamos el espacio lógico en el archivo de SWAP
             km->swap->bitmap[bloque->nro_bloque] = false; 
             
-            // 2. Destruimos la estructura dinámica y la sacamos de la lista
             list_remove_and_destroy_element(km->swap->bloques_ocupados, i, free);
             
-            // 3. Retrocedemos el índice porque la lista se achicó
             i--; 
         }
     }
@@ -1005,7 +1001,7 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
 }
 
 void manejar_compactacion(t_kernel_memory* km, int socket_cliente){
-    log_info(km->logger, "##Inicio compactacion");
+    log_info(km->logger, "## Inicio compactacion");
     usleep(km->compaction_delay * 1000);
     t_list* todos = list_create();
 
@@ -1056,7 +1052,7 @@ void manejar_compactacion(t_kernel_memory* km, int socket_cliente){
                 if(espacio_restante_origen < trozo) trozo = espacio_restante_origen;
                 if(espacio_restante_destino < trozo) trozo = espacio_restante_destino;
                 
-                log_info(km->logger, "Compactacion: movido=%u dir_origen=%u dir_final=%u ms_origen_offset=%u ms_destino_offset=%u trozo=%u",
+                log_debug(km->logger, "Compactacion: movido=%u dir_origen=%u dir_final=%u ms_origen_offset=%u ms_destino_offset=%u trozo=%u",
                         movido, dir_origen, dir_final, ms_origen->offset_global, ms_destino->offset_global, trozo);
 
 
@@ -1085,7 +1081,7 @@ void manejar_compactacion(t_kernel_memory* km, int socket_cliente){
 
     pthread_mutex_unlock(&km->mutex_procesos);
 
-    log_info(km->logger, "##Fin compactacion");
+    log_info(km->logger, "## Fin compactacion");
     t_paquete* ok = crear_paquete(KM_COMPACTACION_OK);
     enviar_a_ks(km, ok);
 
