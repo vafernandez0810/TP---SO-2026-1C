@@ -258,7 +258,50 @@ void atender_cpu(t_atender_cliente_args* args)
         t_list* paquete = recibir_paquete(socket_cliente);
 
         if (paquete == NULL) {
-            log_error(ks->logger, "El cliente se desconectó");
+            log_error(ks->logger, "La CPU con socket %d se desconectó", socket_cliente);
+            
+            t_cpu* cpu_desconectada = buscar_cpu_por_socket(socket_cliente);
+            
+            if (cpu_desconectada != NULL && cpu_desconectada->pcb_actual != NULL) {
+                t_pcb* pcb_a_finalizar = cpu_desconectada->pcb_actual;
+                int pid = pcb_a_finalizar->pid;
+
+                log_info(ks->logger, "## (%d) Finaliza por desconexión de CPU", pid);
+
+                // 1. Notificar a Kernel Memory para liberar estructuras
+                                t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
+                agregar_a_paquete(p, &pid, sizeof(int));
+
+                t_list* resp = enviar_y_esperar_respuesta_memoria(p, ks);
+                int codOp_resp = *(int*)list_get(resp, 0);
+
+                if (codOp_resp != KM_OK) {
+                    log_error(ks->logger, "## (%d) Kernel Memory no pudo liberar sus estructuras", pid);
+                }
+                list_destroy_and_destroy_elements(resp, free);
+
+                // Ahora sí lo sacamos de todas las estructuras administrativas del KS y lo liberamos
+                pthread_mutex_lock(&mutex_cola_exit);
+                list_remove_element(cola_exit, pcb_a_finalizar);
+                pthread_mutex_unlock(&mutex_cola_exit);
+
+                pthread_mutex_lock(&mutex_lista_procesos_global);
+                list_remove_element(lista_procesos_global, pcb_a_finalizar);
+                pthread_mutex_unlock(&mutex_lista_procesos_global);
+
+                log_info(ks->logger, "## (%d) finalizó su ejecución con motivo CPU Desconectado", pid);
+
+                destruir_pcb(pcb_a_finalizar);
+            }
+
+            // 4. Quitar la CPU de la lista de CPUs activas
+            if (cpu_desconectada != NULL) {
+                pthread_mutex_lock(&mutex_lista_cpu);
+                list_remove_element(lista_cpu, cpu_desconectada);
+                pthread_mutex_unlock(&mutex_lista_cpu);
+                free(cpu_desconectada);
+            }
+
             close(socket_cliente);
             return; 
         }
@@ -2083,4 +2126,18 @@ void destruir_pcb(t_pcb* pcb)
     
     // 4. Finalmente, liberar la estructura PCB principal
     free(pcb);
+}
+
+t_cpu* buscar_cpu_por_socket(int socket) {
+    pthread_mutex_lock(&mutex_lista_cpu);
+    t_cpu* cpu_buscada = NULL;
+    for(int i = 0; i < list_size(lista_cpu); i++) {
+        t_cpu* c = list_get(lista_cpu, i);
+        if(c->socket == socket) {
+            cpu_buscada = c;
+            break;
+        }
+    }
+    pthread_mutex_unlock(&mutex_lista_cpu);
+    return cpu_buscada;
 }
