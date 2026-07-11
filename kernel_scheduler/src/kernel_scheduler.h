@@ -128,6 +128,7 @@ typedef struct {
     char* nombre;
     int pid_duenio;          // -1 si está libre
     t_list* cola_bloqueados; // La sala de espera FIFO
+     pthread_mutex_t mutex_interno;
 } t_mutex_tp;
 
 typedef struct {

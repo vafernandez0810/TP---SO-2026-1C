@@ -328,10 +328,16 @@ Instruccion fetch(t_cpu* cpu)
         log_error(cpu->logger, "[FETCH] Sin respuesta de KM");
         return inst;
     }
-    
-    log_info(cpu->logger, "## PID: %d FETCH Program Counter: %d", cpu->pid_proceso, cpu->contexto->pc);
 
     int codOp = *(int*) list_get(resp, 0);
+
+    if (codOp == KM_ERROR) {
+        log_error(cpu->logger, "## PID: %d FETCH Error: PC %d fuera de rango o proceso inexistente", cpu->pid_proceso, cpu->contexto->pc);
+        list_destroy_and_destroy_elements(resp, free);
+        return inst; // Retorna TOTAL_ENUM, lo que forzará al HILO2 a romper el ciclo y desalojar
+    }
+    
+    log_info(cpu->logger, "## PID: %d FETCH Program Counter: %d", cpu->pid_proceso, cpu->contexto->pc);
   
     if (codOp == KM_RESPONSE_INTRUCTION) {
         char* linea = (char*) list_get(resp, 1);

@@ -170,7 +170,8 @@ void op_jnz(t_cpu* cpu, Instruccion* inst)
 {
     int64_t val = leer_registro(cpu, inst->val1);
     if (val != 0)
-        cpu->contexto->pc = (uint32_t)(cpu->contexto->pc + atoi(inst->val2));
+        // Salto absoluto al número de instrucción indicado, no relativo al PC actual
+        cpu->contexto->pc = (uint32_t) atoi(inst->val2);
     else
         cpu->contexto->pc++;
 }

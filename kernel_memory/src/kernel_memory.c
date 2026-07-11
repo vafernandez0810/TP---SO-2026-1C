@@ -574,15 +574,23 @@ void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* p
     t_proceso_km* proceso = buscar_proceso(km, pid_fetch);
     pthread_mutex_unlock(&km->mutex_procesos);
 
+    t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
+
     if(proceso == NULL){
         log_error(km->logger, "Proceso con PID %d no encontrado en fetch", pid_fetch);
-        //considerar enviar un codOp por este error. Ej KM_ERROR
+        if(cpu != NULL) {
+            t_paquete* error = crear_paquete(KM_ERROR);
+            enviar_a_cpu(cpu, error);
+        }
         return;
     }
 
     if (pc >= proceso->cantidad_instrucciones) {
         log_error(km->logger, "PC %d fuera de rango para PID %d. Total: %d", pc, pid_fetch, proceso->cantidad_instrucciones);
-        //considerar enviar un codOp por este error. Ej KM_ERROR
+        if(cpu != NULL) {
+            t_paquete* error = crear_paquete(KM_ERROR);
+            enviar_a_cpu(cpu, error);
+        }
         return;
     }
 
@@ -592,7 +600,7 @@ void manejar_fetch_instruction(t_kernel_memory*km, int socket_cliente, t_list* p
 
     t_paquete* respuesta = crear_paquete(KM_RESPONSE_INTRUCTION);
     agregar_a_paquete(respuesta, instruccion, strlen(instruccion) + 1);
-    t_cpu_km* cpu = buscar_cpu(km, socket_cliente);
+    
     if(cpu != NULL){
         enviar_a_cpu(cpu, respuesta);
     } else {
