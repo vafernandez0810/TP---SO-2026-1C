@@ -120,7 +120,13 @@ t_list* recibir_paquete_de_km(t_cpu* cpu) {
         if (!paquete) return NULL;
         
         int codOp = *(int*)list_get(paquete, 0);
-        
+        /*
+        if (codOp == KM_TMS) {
+            cpu->tam_max_segmento = *(int*)list_get(paquete, 1);
+            list_destroy_and_destroy_elements(paquete, free);
+            continue;
+        }
+        */
         if (codOp == MS_CONECTADO) {
             char* ip = list_get(paquete, 1);
             char* puerto = list_get(paquete, 2);

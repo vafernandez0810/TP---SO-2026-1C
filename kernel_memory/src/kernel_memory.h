@@ -156,6 +156,7 @@ t_memory_stick_km* buscar_ms(t_kernel_memory* km, uint32_t dir_fisica);
 void* leer_de_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t offset_local, uint32_t tamanio);
 bool escribir_en_ms (t_kernel_memory* km, t_memory_stick_km* ms, uint32_t direccion_local, void* datos, uint32_t tamanio);
 void manejar_desconexion_ms (t_kernel_memory* km, t_memory_stick_km* ms);
+void notificar_ms_a_todas_cpus(t_kernel_memory* km, t_memory_stick_km* ms);
 
 //aux
 t_proceso_km* buscar_proceso(t_kernel_memory* km, int pid);

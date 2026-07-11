@@ -415,9 +415,17 @@ void registrar_memory_stick(t_kernel_memory* km, int socket_cliente, uint32_t ta
     km->memoria_total += tamanio;
     pthread_mutex_unlock(&km->mutex_memoria_total);
 
+    pthread_mutex_lock(&km->mutex_cpus);
     pthread_mutex_lock(&km->mutex_memory_sticks);
+
     list_add(km->memory_sticks, nuevo_ms);
+    for (int i = 0; i < list_size(km->cpus); i++){
+        t_cpu_km* c = list_get(km->cpus, i);
+        notificar_ms_cpu(km, c, nuevo_ms);
+    }
+
     pthread_mutex_unlock(&km->mutex_memory_sticks);
+    pthread_mutex_unlock(&km->mutex_cpus);
 
     log_info(km->logger, "## Memory Stick de %u bytes Conectada", tamanio);
     log_info(km->logger, "Memoria Total disponible: %u bytes", km->memoria_total);
@@ -476,22 +484,36 @@ void registrar_cpu(t_kernel_memory*km, int socket_cliente, t_list* paquete){
     cpu->socket_cpu = socket_cliente;
     pthread_mutex_init(&cpu->mutex_cpu, NULL);  
 
+    t_paquete* p_tms = crear_paquete(KM_TMS);
+    agregar_a_paquete(p_tms, &km->segment_max_size, sizeof(uint32_t));
+    enviar_a_cpu(cpu, p_tms);
+
     pthread_mutex_lock(&km->mutex_cpus);
-    list_add(km->cpus, cpu);
-    pthread_mutex_unlock(&km->mutex_cpus);
-    
     pthread_mutex_lock(&km->mutex_memory_sticks);
+
+    list_add(km->cpus, cpu);
     for (int i = 0; i < list_size(km->memory_sticks); i++){
         t_memory_stick_km* ms = list_get(km->memory_sticks, i);
         notificar_ms_cpu(km, cpu, ms);
     }
+
     pthread_mutex_unlock(&km->mutex_memory_sticks);
+    pthread_mutex_unlock(&km->mutex_cpus);
 
     log_info(km->logger, "## CPU %d Conectada", cpu_id);
     
 }
 
 void notificar_ms_cpu(t_kernel_memory* km, t_cpu_km* cpu, t_memory_stick_km* ms){
+    t_paquete* paquete = crear_paquete(MS_CONECTADO);
+    agregar_a_paquete(paquete, ms->ip, strlen(ms->ip) + 1);
+    agregar_a_paquete(paquete, ms->puerto, strlen(ms->puerto) + 1);
+    agregar_a_paquete(paquete, &ms->tamanio, sizeof(uint32_t));
+    agregar_a_paquete(paquete, &ms->offset_global, sizeof(uint32_t));
+    enviar_a_cpu(cpu, paquete);
+}
+
+void notificar_ms_a_todas_cpus(t_kernel_memory* km, t_memory_stick_km* ms){
     pthread_mutex_lock(&km->mutex_cpus);
     for (int i = 0; i < list_size(km->cpus); i++){
         t_cpu_km* c = list_get(km->cpus, i);
@@ -1477,7 +1499,7 @@ void manejar_desuspender_proceso(t_kernel_memory* km, int socket_cliente, t_list
     }
 
     t_list* ids_a_restaurar = obtener_ids_a_restaurar(km,pid);
-
+    /*
     if(list_size(ids_a_restaurar) == 0){
         pthread_mutex_unlock(&km->mutex_procesos);
         list_destroy(ids_a_restaurar);
@@ -1486,6 +1508,7 @@ void manejar_desuspender_proceso(t_kernel_memory* km, int socket_cliente, t_list
         enviar_a_ks(km, error);
         return;
     }
+    */
     t_list* segs_reservados = list_create();
     bool hay_espacio = verificar_espacio(km, proceso, ids_a_restaurar, segs_reservados);
 
@@ -1594,12 +1617,6 @@ bool verificar_espacio(t_kernel_memory* km, t_proceso_km* proceso, t_list* ids_a
         int* ptr_id = list_get(ids_a_restaurar, i);
         int id_segmento = *ptr_id;
         uint32_t tamanio = calcular_tamanio_segmento(km, proceso->pid, id_segmento);
-
-        if(tamanio == 0){
-            log_error(km->logger, "PID %d - Segmento %d sin bloques en SWAP al planificar restauración", proceso->pid, id_segmento);
-            deshacer_reserva(proceso, segs_reservados);
-            return false;
-        }
 
         t_hueco hueco = buscar_hueco(km, tamanio);
 
