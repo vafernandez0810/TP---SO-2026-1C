@@ -1543,6 +1543,8 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
 // Finalizar de ejecutar un IO y mandar otro (Si hay en cola)
 void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks) 
 {
+    t_pcb* pcb_para_desuspender = NULL; // lo resolvemos DESPUÉS de soltar el mutex de la interfaz
+
     pthread_mutex_lock(&(io->mutex_interfaz));
 
     if (!list_is_empty(io->cola_bloqueados)) {
@@ -1563,7 +1565,7 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
             list_add(cola_susp_ready, pcb_terminado);
             pthread_mutex_unlock(&mutex_cola_susp_ready);
 
-            intentar_desuspender_procesos(ks);
+            pcb_para_desuspender = pcb_terminado;
         } else {
             log_info(ks->logger, "## (%d) finalizó IO y pasa a READY", pcb_terminado->pid);
 
@@ -1595,7 +1597,12 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
     }
     
     pthread_mutex_unlock(&(io->mutex_interfaz));
+
+    if (pcb_para_desuspender != NULL) {
+        intentar_desuspender_procesos(ks);
+    }
 }
+
 
 // Lógica para comunicación con el Kernel Memory
 void* atender_memory(void* arg)
@@ -1630,35 +1637,25 @@ void* atender_memory(void* arg)
                     log_info(ks->logger, "## Kernel Scheduler finaliza su ejecución - Motivo: Blue Screen of Death (BSOD)");
                     exit(EXIT_FAILURE);
                 }
-            
+
             case KM_MEM_DISPO:
                 {
                     log_info(ks->logger, "## Kernel Memory notificó más memoria disponible");
-                    intentar_desuspender_procesos(ks);
+
+                    // No podemos llamar intentar_desuspender_procesos() acá directo:
+                    // esa función manda KS_DESUSPENDER_PROCESO y espera la respuesta
+                    // a través del mismo mailbox que este hilo (atender_memory) es
+                    // el único que puede completar. Si esperáramos acá, este hilo
+                    // necesitaría volver a su propio while(1) para leer esa respuesta,
+                    // pero estaría trabado esperándola -> se autobloquea para siempre.
+                    // Por eso lo resolvemos en un hilo aparte.
+                    pthread_t hilo_desuspension;
+                    pthread_create(&hilo_desuspension, NULL, hilo_intentar_desuspender, ks);
+                    pthread_detach(hilo_desuspension);
+
                     break;
                 }
-            
-            /*
-            case KM_MEMORIA_DISPONIBLE:
-            {
-                log_info(ks->logger, "## Kernel Memory notificó más memoria disponible");
-                // TODO: disparar acá la lógica de mediano plazo:
-                // recorrer procesos SUSP.READY/SUSP.BLOCK por prioridad
-                // e intentar des-suspenderlos si entran en la memoria libre.
-                break;
-            }
 
-            case KM_SOLICITUD_DESALOJO_COMPACTACION:
-            {
-                log_info(ks->logger, "## Inicio de compactación");
-                // TODO: avisar a todas las CPU que desalojen (enviar_paquete a cada socket
-                // de lista_cpu), y NO despachar más procesos hasta recibir KM_FIN_COMPACTACION
-                // (podés usar otro semáforo/flag global, p.ej. compactacion_en_curso)
-                break;
-            }
-
-            // ---- Respuestas a pedidos que el KS hizo (MEM_ALLOC, MEM_FREE, KS_CREAR_PROCESO, etc) ----
-            */
             default:
             {
                 pthread_mutex_lock(&mutex_respuesta_memoria);
@@ -1873,7 +1870,7 @@ void intentar_desuspender_procesos(t_kernel_scheduler* ks)
         pthread_mutex_unlock(&mutex_intentar_desuspension);
         return; // no hay nada para des-suspender, no vale la pena seguir
     }
-    
+
     t_list* candidatos = list_duplicate(cola_susp_ready);
     pthread_mutex_unlock(&mutex_cola_susp_ready);
 
@@ -1894,7 +1891,10 @@ void intentar_desuspender_procesos(t_kernel_scheduler* ks)
         int codOp_resp = *(int*)list_get(resp, 0);
         list_destroy_and_destroy_elements(resp, free);
 
-        if (codOp_resp != KM_OK) continue; 
+        if (codOp_resp != KM_OK) {
+            log_info(ks->logger, "## (%d) No pudo des-suspenderse (sin espacio suficiente)", pcb->pid);
+            continue; 
+        }
 
         pthread_mutex_lock(&mutex_cola_susp_ready);
         list_remove_element(cola_susp_ready, pcb);
@@ -1993,4 +1993,11 @@ void ejecutar_compactacion(t_kernel_scheduler* ks, t_pcb* pcb_disparador, int id
     } else {
         log_error(ks->logger, "## (%d) No se pudo reservar memoria ni compactando", pcb_disparador->pid);
     }
+}
+
+void* hilo_intentar_desuspender(void* arg)
+{
+    t_kernel_scheduler* ks = (t_kernel_scheduler*) arg;
+    intentar_desuspender_procesos(ks);
+    return NULL;
 }

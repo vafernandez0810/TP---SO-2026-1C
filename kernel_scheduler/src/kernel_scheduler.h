@@ -195,7 +195,7 @@ int comparar_prioridad_desuspension(void* p1, void* p2);
 void intentar_desuspender_procesos(t_kernel_scheduler* ks);
 void desalojar_todas_las_cpus_menos(t_kernel_scheduler* ks, t_cpu* cpu_excluida, char* motivo);
 void ejecutar_compactacion(t_kernel_scheduler* ks, t_pcb* pcb_disparador, int id_segmento, int tamanio, t_cpu* cpu_disparadora);
-
+void* hilo_intentar_desuspender(void* arg);
 
 
 #endif
