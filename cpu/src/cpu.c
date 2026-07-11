@@ -98,35 +98,19 @@ void verificar_cpu(t_cpu* cpu)
     log_info(cpu->logger, "KernelMemory: %s:%s", cpu->ipKernelMemory, cpu->puertoKernelMemory);
 }
 
-// Envuelve recibir_paquete interceptando las conexiones asíncronas de los Memory Sticks
 t_list* recibir_paquete_de_km(t_cpu* cpu) {
-
-    t_list* p = recibir_paquete(cpu->socket_kernel_memory);
-    int codOp = *(int*)list_get(p, 0);
-
-    if(codOp == KM_TMS)
-    {
-
-        cpu->tam_max_segmento = list_get(p,1);
-    }
-    else{
-        return NULL;
-    }
-
-    list_destroy_and_destroy_elements(p);
-
     while (1) {
         t_list* paquete = recibir_paquete(cpu->socket_kernel_memory);
         if (!paquete) return NULL;
-        
+
         int codOp = *(int*)list_get(paquete, 0);
-        /*
+
         if (codOp == KM_TMS) {
             cpu->tam_max_segmento = *(int*)list_get(paquete, 1);
             list_destroy_and_destroy_elements(paquete, free);
             continue;
         }
-        */
+
         if (codOp == MS_CONECTADO) {
             char* ip = list_get(paquete, 1);
             char* puerto = list_get(paquete, 2);
@@ -144,13 +128,14 @@ t_list* recibir_paquete_de_km(t_cpu* cpu) {
                 ms->offset = offset;
                 ms->tamanio = tamanio;
                 list_add(cpu->memory_sticks, ms);
-                
+
                 log_info(cpu->logger, "Conectado a Memory Stick dinámico - offset global: %u", offset);
             }
             list_destroy_and_destroy_elements(paquete, free);
-        } else {
-            return paquete; 
+            continue;
         }
+
+        return paquete;
     }
 }
 
