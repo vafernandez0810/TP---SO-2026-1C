@@ -970,6 +970,24 @@ void manejar_finalizar_proceso(t_kernel_memory* km, int socket_cliente, t_list* 
         free(proceso->contexto);
     }
 
+    // --- NUEVO: Limpieza de estructuras en SWAP ---
+    pthread_mutex_lock(&km->swap->mutex_swap);
+    for(int i = 0; i < list_size(km->swap->bloques_ocupados); i++) {
+        t_bloque_swap* bloque = list_get(km->swap->bloques_ocupados, i);
+        
+        if(bloque->pid == pid) {
+            // 1. Liberamos el espacio lógico en el archivo de SWAP
+            km->swap->bitmap[bloque->nro_bloque] = false; 
+            
+            // 2. Destruimos la estructura dinámica y la sacamos de la lista
+            list_remove_and_destroy_element(km->swap->bloques_ocupados, i, free);
+            
+            // 3. Retrocedemos el índice porque la lista se achicó
+            i--; 
+        }
+    }
+    pthread_mutex_unlock(&km->swap->mutex_swap);
+
     free(proceso);
 
     pthread_mutex_unlock(&km->mutex_procesos);

@@ -362,8 +362,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 log_info(ks->logger, "## (%d) finalizó su ejecución con motivo de EXIT", pid_terminado);
 
-                pthread_mutex_destroy(&pcb_terminado->mutex_pcb);
-                free(pcb_terminado);
+                destruir_pcb(pcb_terminado);
 
                 break;
             }
@@ -666,8 +665,7 @@ void atender_cpu(t_atender_cliente_args* args)
                     log_info(ks->logger, "## (%d) finalizó su ejecución con motivo de OUT OF MEMORY", pid_finalizado);
 
                     // 6. Liberamos la memoria local del PCB
-                    pthread_mutex_destroy(&pcb_actual->mutex_pcb);
-                    free(pcb_actual);
+                    destruir_pcb(pcb_actual);
                 }
                 else {
                     log_error(ks->logger, "## (%d) Error en MEM_ALLOC", pcb_actual->pid);
@@ -712,14 +710,45 @@ void atender_cpu(t_atender_cliente_args* args)
                     // 1. Log del error obligatorio
                     log_error(ks->logger, "## (%d) Finaliza por SEGMENTATION FAULT", pid_actual);
 
-                    // 2. Limpieza de estructuras (copia la lógica que ya tenés en EXIT_PROCESS)
-                    // ... (bloque de finalizar_proceso: sacar de lista_cpu, enviar KM_FINALIZAR_PROCESO, etc.) ...
+                    // 2. Limpieza de estructuras 
+                    pthread_mutex_lock(&mutex_cola_exit);
+                    pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                    pcb_actual->estado = ESTADO_EXIT;
+                    list_add(cola_exit, pcb_actual);
+                    pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+                    pthread_mutex_unlock(&mutex_cola_exit);
+
+                    log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pid_actual);
+
+                    // Solicitamos a Kernel Memory que elimine los segmentos y estructuras
+                    t_paquete* p_finalizar = crear_paquete(KS_FINALIZAR_PROCESO);
+                    agregar_a_paquete(p_finalizar, &pid_actual, sizeof(int));
+
+                    t_list* resp_finalizar = enviar_y_esperar_respuesta_memoria(p_finalizar, ks);
+                    int codOp_resp = *(int*)list_get(resp_finalizar, 0);
+
+                    if (codOp_resp != KM_OK) {
+                        log_error(ks->logger, "## (%d) Kernel Memory falló al liberar estructuras tras SEG_FAULT", pid_actual);
+                    }
+                    list_destroy_and_destroy_elements(resp_finalizar, free);
+
+                    // Limpiamos al proceso de nuestras listas administrativas del Scheduler
+                    pthread_mutex_lock(&mutex_cola_exit);
+                    list_remove_element(cola_exit, pcb_actual);
+                    pthread_mutex_unlock(&mutex_cola_exit);
+
+                    pthread_mutex_lock(&mutex_lista_procesos_global);
+                    list_remove_element(lista_procesos_global, pcb_actual);
+                    pthread_mutex_unlock(&mutex_lista_procesos_global);
                     
                     // 3. Liberar cpu
                     pthread_mutex_lock(&mutex_lista_cpu);
                     nuevo_cpu->pcb_actual = NULL;
                     pthread_mutex_unlock(&mutex_lista_cpu);
                     sem_post(&sem_cpu_libre);
+
+                    // 4. Destrucción total de la memoria del PCB
+                    destruir_pcb(pcb_actual);
                 }
                 break;
             }
@@ -2033,4 +2062,25 @@ void* hilo_intentar_desuspender(void* arg)
     t_kernel_scheduler* ks = (t_kernel_scheduler*) arg;
     intentar_desuspender_procesos(ks);
     return NULL;
+}
+
+void destruir_pcb(t_pcb* pcb) 
+{
+    if (pcb == NULL) return;
+    
+    // 1. Destruir el mutex de la estructura
+    pthread_mutex_destroy(&(pcb->mutex_pcb));
+    
+    // 2. Liberar el string dinámico del path (Acá estaban los 13 bytes del leak)
+    if (pcb->path_script != NULL) {
+        free(pcb->path_script);
+    }
+    
+    // 3. Si por algún error el proceso muere reteniendo un paquete IO, lo liberamos
+    if (pcb->paquete_io != NULL) {
+        eliminar_paquete(pcb->paquete_io);
+    }
+    
+    // 4. Finalmente, liberar la estructura PCB principal
+    free(pcb);
 }
