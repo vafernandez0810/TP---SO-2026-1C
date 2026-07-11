@@ -14,7 +14,7 @@ typedef struct {
 
 uint8_t* getRegistro(t_cpu* cpu, char* nombre)
 {
-    if (strcmp(nombre, "PC") == 0) return &cpu->contexto->pc;
+    //if (strcmp(nombre, "PC") == 0) return &cpu->contexto->pc;
     if (strcmp(nombre, "AX") == 0) return &cpu->contexto->ax;
     if (strcmp(nombre, "BX") == 0) return &cpu->contexto->bx;
     if (strcmp(nombre, "CX") == 0) return &cpu->contexto->cx;
@@ -140,12 +140,12 @@ void op_noop(t_cpu* cpu, Instruccion* inst)
 void op_set(t_cpu* cpu, Instruccion* inst)
 {
     uint32_t valor = (uint32_t) atoi(inst->val2);
-    /*
+    
     if (strcmp(inst->val1, "PC") == 0) {
         cpu->contexto->pc = valor;
         return; 
     }
-    */
+    
     escribir_registro(cpu, inst->val1, valor);
     cpu->contexto->pc++;
 }

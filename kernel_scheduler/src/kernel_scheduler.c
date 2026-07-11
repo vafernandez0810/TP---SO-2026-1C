@@ -702,13 +702,35 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 break;
             }
+
+            case KM_SEG_FAULT: 
+            {
+                t_pcb* pcb_actual = nuevo_cpu->pcb_actual;
+                if (pcb_actual != NULL) {
+                    int pid_actual = pcb_actual->pid;
+                    
+                    // 1. Log del error obligatorio
+                    log_error(ks->logger, "## (%d) Finaliza por SEGMENTATION FAULT", pid_actual);
+
+                    // 2. Limpieza de estructuras (copia la lógica que ya tenés en EXIT_PROCESS)
+                    // ... (bloque de finalizar_proceso: sacar de lista_cpu, enviar KM_FINALIZAR_PROCESO, etc.) ...
+                    
+                    // 3. Liberar cpu
+                    pthread_mutex_lock(&mutex_lista_cpu);
+                    nuevo_cpu->pcb_actual = NULL;
+                    pthread_mutex_unlock(&mutex_lista_cpu);
+                    sem_post(&sem_cpu_libre);
+                }
+                break;
+            }
             
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);
-                list_destroy_and_destroy_elements(paquete, free);
-                free(args);
-                return;
+                //list_destroy_and_destroy_elements(paquete, free);
+                //free(args);
+                //return;
+                break;
             }
         }
         list_destroy_and_destroy_elements(paquete, free);
