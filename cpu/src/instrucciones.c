@@ -50,7 +50,7 @@ static bool escribir_registro(t_cpu* cpu, char* nombre, uint32_t valor)
     uint32_t* r32 = getRegistroExtendido(cpu, nombre);
     if (r32) { *r32 = valor; return true; }
 
-    log_error(cpu->logger, "[REGISTRO] Nombre inválido: %s", nombre);
+    // log_error(cpu->logger, "[REGISTRO] Nombre inválido: %s", nombre);
     return false;
 }
 
@@ -203,8 +203,11 @@ void op_mov_in(t_cpu* cpu, Instruccion* inst)
     uint32_t valor = 0;
     if (leer_fisico_cpu(cpu, dir_fisica, tam_registro, &valor)) {
         escribir_registro(cpu, inst->val1, valor);
+        // Log mínimo y obligatorio: Lectura/Escritura Memoria
+        log_info(cpu->logger, "PID: %d - Accion: LEER - Direccion Fisica: %u - Valor: %u",
+                 cpu->pid_proceso, dir_fisica, valor);
     } else {
-        log_error(cpu->logger, "Error de acceso físico en MOV_IN");
+        // log_error(cpu->logger, "Error de acceso físico en MOV_IN");
     }
     
     cpu->contexto->pc++;
@@ -229,8 +232,12 @@ void op_mov_out(t_cpu* cpu, Instruccion* inst)
         return;
     }
 
-    if (!escribir_fisico_cpu(cpu, dir_fisica, tam_registro, &valor)) {
-        log_error(cpu->logger, "Error de escritura física en MOV_OUT");
+    if (escribir_fisico_cpu(cpu, dir_fisica, tam_registro, &valor)) {
+        // Log mínimo y obligatorio: Lectura/Escritura Memoria
+        log_info(cpu->logger, "PID: %d - Accion: ESCRIBIR - Direccion Fisica: %u - Valor: %u",
+                 cpu->pid_proceso, dir_fisica, valor);
+    } else {
+        // log_error(cpu->logger, "Error de escritura física en MOV_OUT");
     }
     
     cpu->contexto->pc++;
@@ -249,7 +256,7 @@ void op_mutex_create(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_CREATE", cpu->pid_proceso);
 }
 
 void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
@@ -263,7 +270,7 @@ void op_mutex_lock(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_LOCK", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_LOCK", cpu->pid_proceso);
 }
 
 void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
@@ -277,7 +284,7 @@ void op_mutex_unlock(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_UNLOCK", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MUTEX_UNLOCK", cpu->pid_proceso);
 }
 
 void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
@@ -297,7 +304,7 @@ void op_mem_alloc(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_ALLOC", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_ALLOC", cpu->pid_proceso);
 }
 
 void op_mem_free(t_cpu* cpu, Instruccion* inst)
@@ -313,7 +320,7 @@ void op_mem_free(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_FREE", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: MEM_FREE", cpu->pid_proceso);
 }
 
 void op_sleep(t_cpu* cpu, Instruccion* inst)
@@ -331,7 +338,7 @@ void op_sleep(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: SLEEP", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: SLEEP", cpu->pid_proceso);
 }
 
 void op_stdin(t_cpu* cpu, Instruccion* inst)
@@ -349,7 +356,7 @@ void op_stdin(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: STDIN", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: STDIN", cpu->pid_proceso);
 }
 
 void op_stdout(t_cpu* cpu, Instruccion* inst)
@@ -367,7 +374,7 @@ void op_stdout(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: STDOUT", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: STDOUT", cpu->pid_proceso);
 }
 
 void op_init_proc(t_cpu* cpu, Instruccion* inst)
@@ -385,7 +392,7 @@ void op_init_proc(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: INIT_PROC", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: INIT_PROC", cpu->pid_proceso);
 }
 
 void op_exit(t_cpu* cpu, Instruccion* inst)
@@ -398,13 +405,13 @@ void op_exit(t_cpu* cpu, Instruccion* inst)
     eliminar_paquete(p);
 
     cpu->ejecutando = false;
-    log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: EXIT", cpu->pid_proceso);
+    // log_info(cpu->logger, "## PID: %d - Desalojado por Syscall: EXIT", cpu->pid_proceso);
 }
 
 bool traducir_direccion(t_cpu* cpu, uint32_t dir_logica, uint32_t tamanio_acceso, uint32_t* dir_fisica_out)
 {
     if (cpu->tam_max_segmento <= 0) {
-        log_error(cpu->logger, "[MMU] TAM_MAX_SEGMENTO no configurado");
+        // log_error(cpu->logger, "[MMU] TAM_MAX_SEGMENTO no configurado");
         return false;
     }
 
@@ -421,13 +428,13 @@ bool traducir_direccion(t_cpu* cpu, uint32_t dir_logica, uint32_t tamanio_acceso
     }
 
     if (segmento == NULL) {
-        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Segmento %d no existe", cpu->pid_proceso, num_segmento);
+        // log_error(cpu->logger, "## PID: %d - Segmentation Fault - Segmento %d no existe", cpu->pid_proceso, num_segmento);
         return false;
     }
 
     uint32_t tam_segmento = segmento->limite - segmento->base;
     if (desplazamiento + tamanio_acceso > tam_segmento) {
-        log_error(cpu->logger, "## PID: %d - Segmentation Fault - Acceso fuera del segmento %d", cpu->pid_proceso, num_segmento);
+        // log_error(cpu->logger, "## PID: %d - Segmentation Fault - Acceso fuera del segmento %d", cpu->pid_proceso, num_segmento);
         return false;
     }
 
