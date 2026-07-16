@@ -120,7 +120,8 @@ typedef struct {
 } t_pcb;
 
 typedef struct {
-    t_pcb* pcb;
+    //t_pcb* pcb;
+    int pid;
     t_kernel_scheduler* ks;
 } t_temporizador_susp_args;
 

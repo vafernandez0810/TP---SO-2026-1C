@@ -895,14 +895,14 @@ void* planificador_largo_plazo(void* arg)
 
         pthread_mutex_unlock(&mutex_comunicacion_memory);
 
-        pthread_mutex_lock(&pcb_a_planificar->mutex_pcb);
         pthread_mutex_lock(&mutex_cola_ready);
+        pthread_mutex_lock(&pcb_a_planificar->mutex_pcb);
 
         pcb_a_planificar->estado = ESTADO_READY;
         list_add(cola_ready, pcb_a_planificar);
 
-        pthread_mutex_unlock(&mutex_cola_ready);
         pthread_mutex_unlock(&pcb_a_planificar->mutex_pcb);
+        pthread_mutex_unlock(&mutex_cola_ready);
 
         log_info(ks->logger, "## (%d) Pasa del estado NEW al estado READY", pcb_a_planificar->pid);
 
@@ -1615,7 +1615,8 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
 
     // --- NUEVO: Hilo temporizador para suspensión ---
     t_temporizador_susp_args* targs = malloc(sizeof(t_temporizador_susp_args));
-    targs->pcb = pcb_solicitante;
+    //targs->pcb = pcb_solicitante;
+    targs->pid = pcb_solicitante->pid;
     targs->ks = ks;
     pthread_t hilo_temp;
     pthread_create(&hilo_temp, NULL, temporizador_suspension_block, targs);
@@ -1919,11 +1920,15 @@ void finalizar_todos_los_procesos(t_kernel_scheduler* ks, char* motivo)
 void* temporizador_suspension_block(void* arg)
 {
     t_temporizador_susp_args* args = (t_temporizador_susp_args*) arg;
-    t_pcb* pcb = args->pcb;
+    //t_pcb* pcb = args->pcb;
+    int pid_a_suspender = args->pid;
     t_kernel_scheduler* ks = args->ks;
     free(args);
 
     usleep(ks->suspension_timeout * 1000);
+
+    t_pcb* pcb = buscar_pcb_por_pid(pid_a_suspender);
+    if (pcb == NULL) return NULL;
 
     pthread_mutex_lock(&pcb->mutex_pcb);
     bool sigue_en_block = (pcb->estado == ESTADO_BLOCK);
