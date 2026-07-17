@@ -117,12 +117,15 @@ typedef struct {
     pthread_mutex_t mutex_pcb;   
     uint32_t direccion_logica_io; 
     time_t momento_suspension;
+    bool interrupcion_quantum_enviada;
+    uint32_t contador_bloqueos;
 } t_pcb;
 
 typedef struct {
     //t_pcb* pcb;
     int pid;
     t_kernel_scheduler* ks;
+    uint32_t id_bloqueo_asignado;
 } t_temporizador_susp_args;
 
 typedef struct {

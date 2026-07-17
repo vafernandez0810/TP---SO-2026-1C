@@ -40,7 +40,7 @@ void verificar_kernel_scheduler(t_kernel_scheduler* ks)
     log_info(ks->logger, "Quantum en milisegundos: %i", ks->quantum);
     log_info(ks->logger, "Queue Preemption: %s", ks->queue_preemption ? "Activado" : "Desactivado");
     log_info(ks->logger, "Cantidad de Colas Detectadas: %d", ks->cantidad_colas);
-    log_info(ks->logger, "Tiempo de Suspención: %i", ks->suspension_timeout);
+    log_info(ks->logger, "Tiempo de Suspensión: %i", ks->suspension_timeout);
     
     for(int i = 0; i < ks->cantidad_colas; i++) {
         log_info(ks->logger, " -> Nivel %d: Algoritmo %s", i, ks->algoritmos_por_cola[i]);
@@ -259,8 +259,7 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 log_info(ks->logger, "## (%d) Finaliza por desconexión de CPU", pid);
 
-               
-                                t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
+                t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
                 agregar_a_paquete(p, &pid, sizeof(int));
 
                 t_list* resp = enviar_y_esperar_respuesta_memoria(p, ks);
@@ -271,7 +270,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 }
                 list_destroy_and_destroy_elements(resp, free);
 
-               
                 pthread_mutex_lock(&mutex_cola_exit);
                 list_remove_element(cola_exit, pcb_a_finalizar);
                 pthread_mutex_unlock(&mutex_cola_exit);
@@ -285,7 +283,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 destruir_pcb(pcb_a_finalizar);
             }
 
-            
             if (cpu_desconectada != NULL) {
                 pthread_mutex_lock(&mutex_lista_cpu);
                 list_remove_element(lista_cpu, cpu_desconectada);
@@ -333,10 +330,10 @@ void atender_cpu(t_atender_cliente_args* args)
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
 
-        
                 pthread_mutex_lock(&mutex_cola_ready);
                 pthread_mutex_lock(&(pcb_actual->mutex_pcb));
                 pcb_actual->estado = ESTADO_READY;
+                pcb_actual->interrupcion_quantum_enviada = false; // La syscall tiene prioridad sobre un quantum tardío
                 list_add(cola_ready, pcb_actual);
                 pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
                 pthread_mutex_unlock(&mutex_cola_ready);
@@ -362,6 +359,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_lock(&mutex_cola_exit);
                 pthread_mutex_lock(&pcb_terminado->mutex_pcb);
                 pcb_terminado->estado = ESTADO_EXIT;
+                pcb_terminado->interrupcion_quantum_enviada = false; // La syscall de EXIT tiene prioridad
                 list_add(cola_exit, pcb_terminado);
                 pthread_mutex_unlock(&pcb_terminado->mutex_pcb);
                 pthread_mutex_unlock(&mutex_cola_exit);
@@ -373,7 +371,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
 
-                
                 t_paquete* p = crear_paquete(KS_FINALIZAR_PROCESO);
                 agregar_a_paquete(p, &pid_terminado, sizeof(int));
 
@@ -385,7 +382,6 @@ void atender_cpu(t_atender_cliente_args* args)
                 }
                 list_destroy_and_destroy_elements(resp, free);
 
-                
                 pthread_mutex_lock(&mutex_cola_exit);
                 list_remove_element(cola_exit, pcb_terminado);
                 pthread_mutex_unlock(&mutex_cola_exit);
@@ -417,11 +413,21 @@ void atender_cpu(t_atender_cliente_args* args)
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
 
-                pthread_mutex_lock(&mutex_cola_ready);
+                // NUEVO: acá, y no en el hilo de quantum, confirmamos si el motivo
+                // real del desalojo fue el fin de quantum. Si la CPU llegó a mandar
+                // antes una syscall bloqueante, ese case ya bajó el flag a false y
+                // este CPU_LIBRE ya no corresponde a este pcb (fue liberado por la syscall).
                 pthread_mutex_lock(&pcb_desalojado->mutex_pcb);
+                bool fue_por_quantum = pcb_desalojado->interrupcion_quantum_enviada;
+                pcb_desalojado->interrupcion_quantum_enviada = false;
                 pcb_desalojado->estado = ESTADO_READY;
                 pthread_mutex_unlock(&pcb_desalojado->mutex_pcb);
 
+                if (fue_por_quantum) {
+                    log_info(ks->logger, "## (%d) - Desalojado por fin de quantum", pcb_desalojado->pid);
+                }
+
+                pthread_mutex_lock(&mutex_cola_ready);
                 if (es_por_compactacion)
                     list_add_in_index(cola_ready, 0, pcb_desalojado); 
                 else
@@ -452,23 +458,20 @@ void atender_cpu(t_atender_cliente_args* args)
                     break;
                 }
 
-                // 1. Extraemos el parámetro (Asumiendo que el nombre viene en el índice 1)
                 char* nombre_mutex = (char*)list_get(paquete, 1);
 
                 log_info(ks->logger, "## (%d) Solicitó MUTEX_CREATE para '%s'", pcb_actual->pid, nombre_mutex);
 
-                // 2. Ejecutamos la acción administrativa
                 crear_mutex(nombre_mutex, ks);
 
-                // 3. Liberamos la CPU
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
 
-                // 4. Como crear un mutex no bloquea, el proceso vuelve a READY directo acá
                 pthread_mutex_lock(&mutex_cola_ready);
                 pthread_mutex_lock(&(pcb_actual->mutex_pcb));
                 pcb_actual->estado = ESTADO_READY;
+                pcb_actual->interrupcion_quantum_enviada = false; // La syscall tiene prioridad sobre un quantum tardío
                 list_add(cola_ready, pcb_actual);
                 pthread_mutex_unlock(&(pcb_actual->mutex_pcb));
                 pthread_mutex_unlock(&mutex_cola_ready);
@@ -493,7 +496,10 @@ void atender_cpu(t_atender_cliente_args* args)
                 
                 log_info(ks->logger, "## (%d) Solicitó MUTEX_LOCK para '%s'", pcb_actual->pid, nombre_mutex);
 
-               
+                pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                pcb_actual->interrupcion_quantum_enviada = false; // La syscall tiene prioridad sobre un quantum tardío
+                pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
@@ -518,12 +524,14 @@ void atender_cpu(t_atender_cliente_args* args)
                 
                 log_info(ks->logger, "## (%d) Solicitó MUTEX_UNLOCK para '%s'", pcb_actual->pid, nombre_mutex);
 
-                
+                pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                pcb_actual->interrupcion_quantum_enviada = false; // La syscall tiene prioridad sobre un quantum tardío
+                pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
 
-        
                 liberar_mutex(nombre_mutex, pcb_actual, ks);
                 sem_post(&sem_cpu_libre);
 
@@ -538,6 +546,7 @@ void atender_cpu(t_atender_cliente_args* args)
                 
                 pthread_mutex_lock(&pcb->mutex_pcb);
                 pcb->estado = ESTADO_BLOCK;
+                pcb->interrupcion_quantum_enviada = false; // La syscall llegó primero: no hubo desalojo por quantum
                 pthread_mutex_unlock(&pcb->mutex_pcb);
 
                 t_paquete* parametros = crear_paquete(IO_REQUEST);
@@ -563,15 +572,14 @@ void atender_cpu(t_atender_cliente_args* args)
                     break;
                 }
 
-                
                 uint32_t direccion_logica = *(uint32_t*)list_get(paquete, 1);
                 uint32_t size_a_leer      = *(uint32_t*)list_get(paquete, 2);
 
                 log_info(ks->logger, "## (%d) - Solicitó syscall: STDIN", pcb_actual->pid);
 
-                
                 pthread_mutex_lock(&pcb_actual->mutex_pcb);
                 pcb_actual->direccion_logica_io = direccion_logica;
+                pcb_actual->interrupcion_quantum_enviada = false; // La syscall tiene prioridad sobre un quantum tardío
                 pthread_mutex_unlock(&pcb_actual->mutex_pcb);
 
                 pthread_mutex_lock(&mutex_lista_cpu);
@@ -603,12 +611,15 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 log_info(ks->logger, "## (%d) - Solicitó syscall: STDOUT", pid);
 
+                pthread_mutex_lock(&pcb_actual->mutex_pcb);
+                pcb_actual->interrupcion_quantum_enviada = false; // La syscall tiene prioridad sobre un quantum tardío
+                pthread_mutex_unlock(&pcb_actual->mutex_pcb);
+
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
                 sem_post(&sem_cpu_libre);
 
-                // Le pedimos los bytes a Kernel Memory (bloquea este hilo, no la CPU)
                 char* texto_a_imprimir = pedir_lectura_memoria(pid, direccion_logica, size_a_imprimir, ks);
 
                 if (texto_a_imprimir == NULL) {
@@ -654,23 +665,21 @@ void atender_cpu(t_atender_cliente_args* args)
                 {
                     int pid_finalizado = pcb_actual->pid;
 
-                    // 1. Pasamos el proceso a estado EXIT
                     pthread_mutex_lock(&mutex_cola_exit);
                     pthread_mutex_lock(&pcb_actual->mutex_pcb);
                     pcb_actual->estado = ESTADO_EXIT;
+                    pcb_actual->interrupcion_quantum_enviada = false; // La finalización tiene prioridad sobre un quantum tardío
                     list_add(cola_exit, pcb_actual);
                     pthread_mutex_unlock(&pcb_actual->mutex_pcb);
                     pthread_mutex_unlock(&mutex_cola_exit);
 
                     log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pid_finalizado);
 
-                    // 2. Liberamos la CPU para que se pueda planificar otro proceso
                     pthread_mutex_lock(&mutex_lista_cpu);
                     nuevo_cpu->pcb_actual = NULL;
                     pthread_mutex_unlock(&mutex_lista_cpu);
                     sem_post(&sem_cpu_libre);
 
-                    // 3. Solicitamos a Kernel Memory que elimine los segmentos y estructuras
                     t_paquete* p_finalizar = crear_paquete(KS_FINALIZAR_PROCESO);
                     agregar_a_paquete(p_finalizar, &pid_finalizado, sizeof(int));
 
@@ -682,7 +691,6 @@ void atender_cpu(t_atender_cliente_args* args)
                     }
                     list_destroy_and_destroy_elements(resp_finalizar, free);
 
-                    // 4. Limpiamos al proceso de nuestras listas administrativas del Scheduler
                     pthread_mutex_lock(&mutex_cola_exit);
                     list_remove_element(cola_exit, pcb_actual);
                     pthread_mutex_unlock(&mutex_cola_exit);
@@ -691,10 +699,8 @@ void atender_cpu(t_atender_cliente_args* args)
                     list_remove_element(lista_procesos_global, pcb_actual);
                     pthread_mutex_unlock(&mutex_lista_procesos_global);
 
-                    // 5. Log mínimo y obligatorio de finalización
                     log_info(ks->logger, "## (%d) finalizó su ejecución con motivo de OUT OF MEMORY", pid_finalizado);
 
-                    // 6. Liberamos la memoria local del PCB
                     destruir_pcb(pcb_actual);
                 }
                 else {
@@ -737,20 +743,18 @@ void atender_cpu(t_atender_cliente_args* args)
                 if (pcb_actual != NULL) {
                     int pid_actual = pcb_actual->pid;
                     
-                    // 1. Log del error obligatorio
                     log_error(ks->logger, "## (%d) Finaliza por SEGMENTATION FAULT", pid_actual);
 
-                    // 2. Limpieza de estructuras 
                     pthread_mutex_lock(&mutex_cola_exit);
                     pthread_mutex_lock(&pcb_actual->mutex_pcb);
                     pcb_actual->estado = ESTADO_EXIT;
+                    pcb_actual->interrupcion_quantum_enviada = false; // La finalización tiene prioridad sobre un quantum tardío
                     list_add(cola_exit, pcb_actual);
                     pthread_mutex_unlock(&pcb_actual->mutex_pcb);
                     pthread_mutex_unlock(&mutex_cola_exit);
 
                     log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado EXIT", pid_actual);
 
-                    // Solicitamos a Kernel Memory que elimine los segmentos y estructuras
                     t_paquete* p_finalizar = crear_paquete(KS_FINALIZAR_PROCESO);
                     agregar_a_paquete(p_finalizar, &pid_actual, sizeof(int));
 
@@ -762,7 +766,6 @@ void atender_cpu(t_atender_cliente_args* args)
                     }
                     list_destroy_and_destroy_elements(resp_finalizar, free);
 
-                    // Limpiamos al proceso de nuestras listas administrativas del Scheduler
                     pthread_mutex_lock(&mutex_cola_exit);
                     list_remove_element(cola_exit, pcb_actual);
                     pthread_mutex_unlock(&mutex_cola_exit);
@@ -771,13 +774,11 @@ void atender_cpu(t_atender_cliente_args* args)
                     list_remove_element(lista_procesos_global, pcb_actual);
                     pthread_mutex_unlock(&mutex_lista_procesos_global);
                     
-                    // 3. Liberar cpu
                     pthread_mutex_lock(&mutex_lista_cpu);
                     nuevo_cpu->pcb_actual = NULL;
                     pthread_mutex_unlock(&mutex_lista_cpu);
                     sem_post(&sem_cpu_libre);
 
-                    // 4. Destrucción total de la memoria del PCB
                     destruir_pcb(pcb_actual);
                 }
                 break;
@@ -786,9 +787,6 @@ void atender_cpu(t_atender_cliente_args* args)
             default:
             {
                 log_info(ks->logger, "Código de operación: %i desconocido", codOp);
-                //list_destroy_and_destroy_elements(paquete, free);
-                //free(args);
-                //return;
                 break;
             }
         }
@@ -837,6 +835,8 @@ t_pcb* crear_pcb(int nuevo_pid, int prioridad_inicial, char* path_script)
     nuevo_pcb->path_script          = path_script;
     nuevo_pcb->paquete_io           = NULL;
     nuevo_pcb->direccion_logica_io  = 0;
+    nuevo_pcb->interrupcion_quantum_enviada = false;
+    nuevo_pcb->contador_bloqueos    = 0;
 
     pthread_mutex_init(&(nuevo_pcb->mutex_pcb), NULL);
 
@@ -1104,7 +1104,9 @@ void* hilo_timer_quantum(void* arg)
         enviar_paquete(paq_interrupcion, args->cpu_asignada->socket);
         eliminar_paquete(paq_interrupcion);
 
-        log_info(args->ks->logger, "## (%d) - Desalojado por fin de quantum", args->pid_a_controlar);
+        pthread_mutex_lock(&(args->cpu_asignada->pcb_actual->mutex_pcb));
+        args->cpu_asignada->pcb_actual->interrupcion_quantum_enviada = true;
+        pthread_mutex_unlock(&(args->cpu_asignada->pcb_actual->mutex_pcb));
     } 
     
     pthread_mutex_unlock(&mutex_lista_cpu);
@@ -1602,12 +1604,15 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
     // 1. Bloqueamos al proceso de forma segura y cambiamos estado
     pthread_mutex_lock(&(pcb_solicitante->mutex_pcb));
     pcb_solicitante->estado = ESTADO_BLOCK; 
+    pcb_solicitante->contador_bloqueos++; // NUEVO (fix #3): nueva ráfaga de bloqueo
+    uint32_t mi_id_bloqueo = pcb_solicitante->contador_bloqueos; // NUEVO: ID de esta ráfaga puntual
     pthread_mutex_unlock(&(pcb_solicitante->mutex_pcb));
 
     // --- NUEVO: Hilo temporizador para suspensión ---
     t_temporizador_susp_args* targs = malloc(sizeof(t_temporizador_susp_args));
     //targs->pcb = pcb_solicitante;
     targs->pid = pcb_solicitante->pid;
+    targs->id_bloqueo_asignado = mi_id_bloqueo; // NUEVO (fix #3): con qué ráfaga nació este hilo
     targs->ks = ks;
     pthread_t hilo_temp;
     pthread_create(&hilo_temp, NULL, temporizador_suspension_block, targs);
@@ -1637,19 +1642,21 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
     pthread_mutex_unlock(&(io->mutex_interfaz));
 }
 
+
 // Finalizar de ejecutar un IO y mandar otro (Si hay en cola)
 void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks) 
 {
-    t_pcb* pcb_para_desuspender = NULL; // lo resolvemos DESPUÉS de soltar el mutex de la interfaz
+    t_pcb* pcb_para_desuspender = NULL; 
+    t_pcb* pcb_para_ready = NULL;      
 
     pthread_mutex_lock(&(io->mutex_interfaz));
 
     if (!list_is_empty(io->cola_bloqueados)) {
         
-        // 1. Sacamos al que acaba de terminar (el primero de la fila)
+        
         t_pcb* pcb_terminado = list_remove(io->cola_bloqueados, 0);
         
-        // 2. Lo devolvemos a READY o SUSP. READY
+        
         pthread_mutex_lock(&(pcb_terminado->mutex_pcb));
         bool estaba_suspendido = (pcb_terminado->estado == ESTADO_SUSP_BLOCK);
         pcb_terminado->estado = estaba_suspendido ? ESTADO_SUSP_READY : ESTADO_READY;
@@ -1666,14 +1673,9 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
         } else {
             log_info(ks->logger, "## (%d) finalizó IO y pasa a READY", pcb_terminado->pid);
 
-            pthread_mutex_lock(&mutex_cola_ready);
-            list_add(cola_ready, pcb_terminado);
-            pthread_mutex_unlock(&mutex_cola_ready);
-
-            sem_post(&sem_procesos_en_ready);
+            pcb_para_ready = pcb_terminado;
         }
 
-        // 3. ¿Quedó alguien más esperando en la fila de esta I/O?
         if (!list_is_empty(io->cola_bloqueados)) {
             t_pcb* pcb_siguiente = list_get(io->cola_bloqueados, 0);
             
@@ -1694,6 +1696,10 @@ void finalizar_io(t_interfaz_io* io, t_kernel_scheduler* ks)
     }
     
     pthread_mutex_unlock(&(io->mutex_interfaz));
+
+    if (pcb_para_ready != NULL) {
+        agregar_a_ready(pcb_para_ready, ks);
+    }
 
     if (pcb_para_desuspender != NULL) {
         intentar_desuspender_procesos(ks);
@@ -1904,6 +1910,7 @@ void* temporizador_suspension_block(void* arg)
     t_temporizador_susp_args* args = (t_temporizador_susp_args*) arg;
     //t_pcb* pcb = args->pcb;
     int pid_a_suspender = args->pid;
+    uint32_t id_bloqueo_asignado = args->id_bloqueo_asignado; 
     t_kernel_scheduler* ks = args->ks;
     free(args);
 
@@ -1913,7 +1920,8 @@ void* temporizador_suspension_block(void* arg)
     if (pcb == NULL) return NULL;
 
     pthread_mutex_lock(&pcb->mutex_pcb);
-    bool sigue_en_block = (pcb->estado == ESTADO_BLOCK);
+
+    bool sigue_en_block = (pcb->estado == ESTADO_BLOCK && pcb->contador_bloqueos == id_bloqueo_asignado);
     if (sigue_en_block) {
         pcb->estado = ESTADO_SUSP_BLOCK;
         pcb->momento_suspension = time(NULL);
