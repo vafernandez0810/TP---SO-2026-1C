@@ -435,7 +435,7 @@ void atender_cpu(t_kernel_memory* km, int socket_cliente){
     while (1) {
         t_list* paquete = recibir_paquete(socket_cliente);
         if (paquete == NULL) {
-            log_error(km->logger, "CPU se desconectó");
+            //log_error(km->logger, "CPU se desconectó");
             manejar_desconexion_cpu(km, socket_cliente);
             return;
         }

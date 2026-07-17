@@ -130,7 +130,12 @@ t_list* recibir_paquete_de_km(t_cpu* cpu) {
                 ms->tamanio = tamanio;
                 list_add(cpu->memory_sticks, ms);
 
-                // log_info(cpu->logger, "Conectado a Memory Stick dinámico - offset global: %u", offset);
+                t_paquete* paquete_id = crear_paquete(CPU_ID);
+                agregar_a_paquete(paquete_id, &cpu->idCpu, sizeof(int));
+                enviar_paquete(paquete_id, socket_ms);
+                eliminar_paquete(paquete_id);
+
+                log_info(cpu->logger, "Conectado a Memory Stick dinámico - offset global: %u", offset);
             }
             list_destroy_and_destroy_elements(paquete, free);
             continue;

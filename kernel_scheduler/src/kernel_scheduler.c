@@ -249,10 +249,12 @@ void atender_cpu(t_atender_cliente_args* args)
         t_list* paquete = recibir_paquete(socket_cliente);
 
         if (paquete == NULL) {
-            log_error(ks->logger, "La CPU con socket %d se desconectó", socket_cliente);
+            //log_error(ks->logger, "La CPU con socket %d se desconectó", socket_cliente);
             
             t_cpu* cpu_desconectada = buscar_cpu_por_socket(socket_cliente);
             
+            log_error(ks->logger, "La CPU %i se desconectó", cpu_desconectada->id_cpu);
+
             if (cpu_desconectada != NULL && cpu_desconectada->pcb_actual != NULL) {
                 t_pcb* pcb_a_finalizar = cpu_desconectada->pcb_actual;
                 int pid = pcb_a_finalizar->pid;
