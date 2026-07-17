@@ -1600,7 +1600,7 @@ void solicitar_io(char* tipo_interfaz, t_pcb* pcb_solicitante, t_paquete* parame
         return;
     }
 
-    log_info(ks->logger, "## (%d) - Solicitó syscall: %s", pcb_solicitante->pid, tipo_interfaz);
+    //log_info(ks->logger, "## (%d) - Solicitó syscall: %s", pcb_solicitante->pid, tipo_interfaz);
     log_info(ks->logger, "## (%d) Pasa del estado EXEC al estado BLOCK", pcb_solicitante->pid);
 
     // 1. Bloqueamos al proceso de forma segura y cambiamos estado
