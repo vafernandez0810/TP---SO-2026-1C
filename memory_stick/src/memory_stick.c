@@ -35,9 +35,9 @@ void atender_conexiones(t_memory_stick* ms)
     int socket_escucha = ms->socket; 
 
     while(1){
-        log_info(ms->logger, "Esperando Cliente...");
+        log_debug(ms->logger, "Esperando Cliente...");
         int socket_cliente = esperar_cliente(socket_escucha);
-        log_info(ms->logger, "Cliente conectado");
+        log_debug(ms->logger, "Cliente conectado");
 
         t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
         args->socket = socket_cliente;
@@ -63,7 +63,7 @@ void* hilo_atender_cliente (void* arg){
     free(args);
     
     // Primero HANDSHAKE para identificar al cliente.
-    log_info(ms->logger, "Esperando HANDSHAKE...");
+    log_debug(ms->logger, "Esperando HANDSHAKE...");
     t_list* paquete = recibir_paquete(socket_cliente);
 
     if (paquete == NULL) {
@@ -84,7 +84,7 @@ void* hilo_atender_cliente (void* arg){
             return NULL;
 
         default:
-            log_info(ms->logger, "Handshake inválido/código desconocido: %d", codOp);
+            log_debug(ms->logger, "Handshake inválido/código desconocido: %d", codOp);
             close(socket_cliente);
             return NULL;
     }
@@ -107,15 +107,15 @@ void atender_cpu(t_memory_stick* ms, int socket_cliente){
                 break;
             }
             case MS_READ:
-                log_info(ms->logger, "CPU quiere leer");
+                log_debug(ms->logger, "CPU quiere leer");
                 manejar_read(ms, socket_cliente, paquete);
                 break;
             case MS_WRITE:
-                log_info(ms->logger, "CPU quiere escribir");
+                log_debug(ms->logger, "CPU quiere escribir");
                 manejar_write(ms, socket_cliente, paquete);
                 break;
             default:
-                log_info(ms->logger, "CPU opcode desconocido: %d", codOp);
+                log_debug(ms->logger, "CPU opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
@@ -135,7 +135,7 @@ void enviar_conexion(t_memory_stick* ms){
 
     t_paquete* paquete = crear_paquete(MS_HANDSHAKE);  
     enviar_paquete(paquete, socket_kernel_memory);
-    log_info(ms->logger, "Handshake enviado a Kernel Memory");
+    log_debug(ms->logger, "Handshake enviado a Kernel Memory");
     eliminar_paquete(paquete);
 
     t_paquete* paqueteInfo = crear_paquete(MS_INFO);//MS_INFO (tamanio, ip, puerto)
@@ -143,7 +143,7 @@ void enviar_conexion(t_memory_stick* ms){
     agregar_a_paquete(paqueteInfo, ms->ip_ms, strlen(ms->ip_ms) + 1); 
     agregar_a_paquete(paqueteInfo, ms->puerto_escucha, strlen(ms->puerto_escucha) + 1); 
     enviar_paquete(paqueteInfo, socket_kernel_memory);
-    log_info(ms->logger, "Info enviado a Kernel Memory");
+    log_debug(ms->logger, "Info enviado a Kernel Memory");
     eliminar_paquete(paqueteInfo);
 
     t_atender_cliente_args* args = malloc(sizeof(t_atender_cliente_args));
@@ -173,9 +173,9 @@ void* hilo_atender_km(void* arg){
     while (1) {
         t_list* paquete = recibir_paquete(socket_km);
         if (paquete == NULL) {
-            log_error(ms->logger, "KM se desconectó");
+            log_error(ms->logger, "## Se perdio la conexion con el Kernel Memory");
             close(socket_km);
-            return NULL;
+            exit(EXIT_SUCCESS);
         }
 
         int codOp = *(int*)list_get(paquete, 0);
@@ -189,7 +189,7 @@ void* hilo_atender_km(void* arg){
                 manejar_write(ms, socket_km, paquete);
                 break;
             default:
-                log_info(ms->logger, "KM opcode desconocido: %d", codOp);
+                log_debug(ms->logger, "KM opcode desconocido: %d", codOp);
                 break;
         }
         list_destroy_and_destroy_elements(paquete, free);
