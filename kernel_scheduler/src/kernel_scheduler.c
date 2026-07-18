@@ -557,6 +557,8 @@ void atender_cpu(t_atender_cliente_args* args)
 
                 solicitar_io("SLEEP", pcb, parametros, ks);
 
+                log_info(ks->logger,"## (%i) - Solicitó syscall: SLEEP", pcb->pid);
+
                 pthread_mutex_lock(&mutex_lista_cpu);
                 nuevo_cpu->pcb_actual = NULL;
                 pthread_mutex_unlock(&mutex_lista_cpu);
